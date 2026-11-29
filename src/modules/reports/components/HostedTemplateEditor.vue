@@ -50,7 +50,7 @@
                 class="w-full rounded-lg border border-slate-200 bg-slate-50 transition-[height]"
                 :class="mode === 'edit' ? 'h-[82vh]' : 'h-[70vh]'"
                 title="Plantilla de reporte (Nubofi)"
-                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-modals"
             ></iframe>
         </div>
     </div>
