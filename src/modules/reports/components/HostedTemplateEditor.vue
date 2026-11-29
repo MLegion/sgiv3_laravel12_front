@@ -47,7 +47,8 @@
                 v-if="hostedUrl"
                 :key="hostedUrl"
                 :src="hostedUrl"
-                class="w-full h-[70vh] rounded-lg border border-slate-200 bg-slate-50"
+                class="w-full rounded-lg border border-slate-200 bg-slate-50 transition-[height]"
+                :class="mode === 'edit' ? 'h-[82vh]' : 'h-[70vh]'"
                 title="Plantilla de reporte (Nubofi)"
                 sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             ></iframe>
@@ -61,7 +62,11 @@ import { api } from '@/shared/services/api'
 import { API } from '@/shared/api'
 
 const props = defineProps<{ reportId: string | number }>()
-const emit = defineEmits<{ (e: 'saved'): void }>()
+const emit = defineEmits<{
+    (e: 'saved'): void
+    /** true cuando el documento se abre en modo edición (el padre expande el editor). */
+    (e: 'editing', value: boolean): void
+}>()
 
 const mode = ref<'view' | 'edit'>('view')
 const loading = ref(false)
@@ -81,6 +86,7 @@ async function open(m: 'view' | 'edit') {
         window.addEventListener('message', onMessage)
         hostedUrl.value = url   // :key fuerza recarga del iframe con el nuevo token
         mode.value = m
+        emit('editing', m === 'edit')
     } catch (e: any) {
         error.value = e?.response?.data?.message
             ?? 'No se pudo abrir la plantilla. Verifica que Nubofi esté configurado y disponible.'
