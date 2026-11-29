@@ -68,14 +68,6 @@
                     :available-daos="availableDaos"
                     @update="onDaosUpdate"
                 />
-
-                <ReportChartsManager
-                    :charts="form.charts"
-                    :client-script="form.clientScript"
-                    :sources="sourceVars"
-                    @update:charts="form.charts = $event"
-                    @update:client-script="form.clientScript = $event"
-                />
             </div>
 
             <!-- Columna derecha: plantilla. Ocupa todo el ancho (3 columnas) al editar. -->
@@ -91,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, computed, onMounted } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
 import { useConfirm } from '@/app/composables/useConfirm'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/shared/services/api'
@@ -100,7 +92,6 @@ import FormInput from '@/app/components/ui/form/FormInput.vue'
 import FormSwitch from '@/app/components/ui/form/FormSwitch.vue'
 import HostedTemplateEditor from '@/modules/reports/components/HostedTemplateEditor.vue'
 import ReportDaoManager, { type LinkedDao } from '@/modules/reports/components/ReportDaoManager.vue'
-import ReportChartsManager from '@/modules/reports/components/ReportChartsManager.vue'
 import type { DataAccessObject } from '@/modules/reports/types/dao.type'
 import type { Report, ChartSpec } from '@/modules/reports/types/report.type'
 
@@ -126,9 +117,6 @@ const form = reactive({
     charts:        [] as ChartSpec[],
     clientScript:  '' as string,
 })
-
-// Variables (var_name) de los DAOs enlazados: fuentes posibles para las gráficas.
-const sourceVars = computed(() => form.daos.map(d => d.var_name).filter(Boolean) as string[])
 
 const templateState = reactive({
     hasTemplate:          false,
