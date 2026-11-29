@@ -68,6 +68,12 @@
                     :available-daos="availableDaos"
                     @update="onDaosUpdate"
                 />
+
+                <ReportSignersManager
+                    :linked="form.signers"
+                    :role-options="roleOptions"
+                    @update="form.signers = $event"
+                />
             </div>
 
             <!-- Columna derecha: plantilla. Ocupa todo el ancho (3 columnas) al editar. -->
@@ -92,6 +98,7 @@ import FormInput from '@/app/components/ui/form/FormInput.vue'
 import FormSwitch from '@/app/components/ui/form/FormSwitch.vue'
 import HostedTemplateEditor from '@/modules/reports/components/HostedTemplateEditor.vue'
 import ReportDaoManager, { type LinkedDao } from '@/modules/reports/components/ReportDaoManager.vue'
+import ReportSignersManager, { type LinkedSigner, type SignerRole } from '@/modules/reports/components/ReportSignersManager.vue'
 import type { DataAccessObject } from '@/modules/reports/types/dao.type'
 import type { Report, ChartSpec } from '@/modules/reports/types/report.type'
 
@@ -102,6 +109,7 @@ const loading     = ref(true)
 const submitting  = ref(false)
 const error       = ref<string | null>(null)
 const availableDaos = ref<DataAccessObject[]>([])
+const roleOptions = ref<SignerRole[]>([])
 
 // Edición de la plantilla en curso (lo informa HostedTemplateEditor): al editar se
 // ocultan los paneles laterales y el editor de Nubofi ocupa todo el ancho.
@@ -114,6 +122,7 @@ const form = reactive({
     is_template: false,
     status:      true,
     daos:        [] as LinkedDao[],
+    signers:     [] as LinkedSigner[],
     charts:        [] as ChartSpec[],
     clientScript:  '' as string,
 })
@@ -140,9 +149,11 @@ function onDaosUpdate(updated: LinkedDao[]) {
 async function loadData() {
     loading.value = true
     try {
-        const [reportRes, daosRes] = await Promise.all([
+        const [reportRes, daosRes, signersRes, rolesRes] = await Promise.all([
             api.get(API.REPORTS_API.reports.byId(route.params.id as string)),
             api.get(API.REPORTS_API.daos.list + '?per_page=200'),
+            api.get(API.REPORTS_API.signers.forReport(route.params.id as string)),
+            api.get(API.REPORTS_API.signers.roles),
         ])
         const report: Report = reportRes.data
         const daosPayload = daosRes.data
@@ -151,6 +162,16 @@ async function loadData() {
             : Array.isArray(daosPayload?.items) ? daosPayload.items
             : Array.isArray(daosPayload?.data) ? daosPayload.data
             : []
+        roleOptions.value = (rolesRes.data?.data ?? []) as SignerRole[]
+        form.signers = ((signersRes.data?.data ?? []) as any[]).map(s => ({
+            id:               s.id,
+            slot:             s.slot,
+            avala:            s.avala ?? '',
+            role_code:        s.role_code ?? null,
+            context:          s.context ?? 'college',
+            specific_user_id: s.specific_user_id ?? null,
+            is_required:      Boolean(s.is_required),
+        }))
 
         form.name        = report.name
         form.code        = report.code ?? ''
@@ -190,6 +211,20 @@ async function submit(forceActivate = false) {
             daos: form.daos
                 .filter(d => d.dao_id && d.var_name)
                 .map(d => ({ dao_id: d.dao_id, var_name: d.var_name, pre_script: d.pre_script, post_script: d.post_script, output_schema: d.output_schema ?? null })),
+        })
+
+        // Firmantes (sync a report_signers). Solo filas con slot.
+        await api.put(API.REPORTS_API.signers.forReport(route.params.id as string), {
+            signers: form.signers
+                .filter(s => s.slot && s.slot.trim())
+                .map(s => ({
+                    slot:             s.slot,
+                    avala:            s.avala || null,
+                    role_code:        s.role_code || null,
+                    context:          s.context || 'none',
+                    specific_user_id: s.specific_user_id ?? null,
+                    is_required:      s.is_required,
+                })),
         })
     } catch (e: any) {
         const errors = e?.response?.data?.errors

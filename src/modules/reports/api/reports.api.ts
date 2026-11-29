@@ -28,6 +28,11 @@ export default {
         schema: {
             get: apiUrl('/reports/schema'),
         },
+        // Firmantes del reporte (tabla report_signers; módulo signatures).
+        signers: {
+            forReport: (id: string | number) => apiUrl(`/signatures/reports/${id}/signers`),
+            roles:     apiUrl('/signatures/signer-roles'),
+        },
         convertPdf: apiUrl('/reports/convert-pdf'),
     },
 } satisfies ApiModule
