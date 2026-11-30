@@ -19,6 +19,8 @@ export default {
             // Editor hosted (Nubofi/WOPI): emite access_token y arma la URL hosted.
             editorSession: (id: string | number) => apiUrl(`/wopi/reports/${id}/editor-session`),
             nextCode: apiUrl('/reports/reports/next-code'),
+            // Layouts (plantillas maestras) para el selector "deriva del layout".
+            layouts:  apiUrl('/reports/reports/layouts'),
         },
         daos: {
             list:    apiUrl('/reports/daos'),

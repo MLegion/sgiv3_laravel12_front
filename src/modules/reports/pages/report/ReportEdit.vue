@@ -61,6 +61,26 @@
                     <FormInput label="CÓDIGO" v-model="form.code" />
                     <FormInput label="DESCRIPCIÓN" v-model="form.description" />
                     <FormSwitch label="ES PLANTILLA" v-model="form.is_template" />
+
+                    <div class="pt-2 border-t space-y-3">
+                        <FormSwitch label="ES LAYOUT (plantilla maestra)" v-model="form.is_layout" />
+                        <p class="text-[11px] text-slate-500 leading-snug">
+                            Un <strong>layout</strong> aporta cabecera, pie, configuración de página y
+                            membrete/fondo que otros reportes heredan.
+                        </p>
+
+                        <div v-if="!form.is_layout" class="space-y-1">
+                            <label for="re-layout" class="text-xs font-medium text-slate-600">DERIVA DEL LAYOUT</label>
+                            <select id="re-layout" v-model="form.layout_id"
+                                class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option :value="null">— sin layout (documento autónomo) —</option>
+                                <option v-for="l in layoutOptions" :key="l.id" :value="l.id">
+                                    {{ l.name }}{{ l.code ? ' (' + l.code + ')' : '' }}
+                                </option>
+                            </select>
+                            <p class="text-[10px] text-slate-400">Hereda cabecera/pie/fondo del layout elegido.</p>
+                        </div>
+                    </div>
                 </div>
 
                 <ReportDaoManager
@@ -110,6 +130,7 @@ const submitting  = ref(false)
 const error       = ref<string | null>(null)
 const availableDaos = ref<DataAccessObject[]>([])
 const roleOptions = ref<SignerRole[]>([])
+const layoutOptions = ref<Array<{ id: number; name: string; code: string | null }>>([])
 
 // Edición de la plantilla en curso (lo informa HostedTemplateEditor): al editar se
 // ocultan los paneles laterales y el editor de Nubofi ocupa todo el ancho.
@@ -120,6 +141,8 @@ const form = reactive({
     code:        '',
     description: '',
     is_template: false,
+    is_layout:   false,
+    layout_id:   null as number | null,
     status:      true,
     daos:        [] as LinkedDao[],
     signers:     [] as LinkedSigner[],
@@ -149,12 +172,16 @@ function onDaosUpdate(updated: LinkedDao[]) {
 async function loadData() {
     loading.value = true
     try {
-        const [reportRes, daosRes, signersRes, rolesRes] = await Promise.all([
+        const [reportRes, daosRes, signersRes, rolesRes, layoutsRes] = await Promise.all([
             api.get(API.REPORTS_API.reports.byId(route.params.id as string)),
             api.get(API.REPORTS_API.daos.list + '?per_page=200'),
             api.get(API.REPORTS_API.signers.forReport(route.params.id as string)),
             api.get(API.REPORTS_API.signers.roles),
+            api.get(API.REPORTS_API.reports.layouts),
         ])
+        // Layouts para el selector (excluye este reporte si él mismo es layout).
+        layoutOptions.value = ((layoutsRes.data?.data ?? []) as any[])
+            .filter(l => String(l.id) !== String(route.params.id))
         const report: Report = reportRes.data
         const daosPayload = daosRes.data
         availableDaos.value =
@@ -177,6 +204,8 @@ async function loadData() {
         form.code        = report.code ?? ''
         form.description = report.description ?? ''
         form.is_template = report.isTemplate
+        form.is_layout   = report.isLayout ?? false
+        form.layout_id   = report.layoutId ?? null
         form.status      = report.status
         form.charts       = (report.charts ?? []).map(c => ({ ...c }))
         form.clientScript = report.clientScript ?? ''
@@ -204,6 +233,9 @@ async function submit(forceActivate = false) {
             code:        form.code || null,
             description: form.description || null,
             is_template: form.is_template,
+            is_layout:   form.is_layout,
+            // si es layout, no deriva de ninguno
+            layout_id:   form.is_layout ? null : form.layout_id,
             status:      form.status,
             force_activate: forceActivate,
             charts:        form.charts,

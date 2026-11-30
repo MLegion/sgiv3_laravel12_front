@@ -24,7 +24,10 @@
             @change="handleChange"
         >
             <template #cell-is_template="{ row }">
-                <span v-if="row.isTemplate" class="px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-700">
+                <span v-if="row.isLayout" class="px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-700">
+                    LAYOUT
+                </span>
+                <span v-else-if="row.isTemplate" class="px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-700">
                     PLANTILLA
                 </span>
                 <span v-else class="px-2 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-600">

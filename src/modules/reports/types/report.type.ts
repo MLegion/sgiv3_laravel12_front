@@ -29,6 +29,8 @@ export interface Report {
     hasTemplate:           boolean
     isTemplate:            boolean
     templateId:            number | null
+    isLayout:              boolean
+    layoutId:              number | null
     status:                boolean
     daos?:                 ReportDao[]
     charts?:               ChartSpec[] | null
