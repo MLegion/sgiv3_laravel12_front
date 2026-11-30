@@ -17,6 +17,17 @@
                 <button
                     v-if="mode === 'view'"
                     type="button"
+                    :disabled="loading || copying"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
+                    title="Copia el diseño .nofr de otro reporte (no toca tus DAOs ni firmantes)"
+                    @click="openPicker"
+                >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                    {{ copying ? 'Copiando…' : 'Usar plantilla de…' }}
+                </button>
+                <button
+                    v-if="mode === 'view'"
+                    type="button"
                     :disabled="loading"
                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50"
                     @click="open('edit')"
@@ -53,6 +64,34 @@
                 sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals"
             ></iframe>
         </div>
+
+        <!-- Modal: usar la plantilla .nofr de otro reporte -->
+        <BaseModal :model-value="pickerOpen" @update:model-value="pickerOpen = $event" title="Usar plantilla de otro reporte" size="md">
+            <div class="space-y-3">
+                <p class="text-[11px] text-slate-500 leading-snug">
+                    Copia el <strong>diseño de la plantilla</strong> de otro reporte a éste.
+                    <strong>No</strong> toca tus DAOs ni firmantes — solo el documento. Revisa que los
+                    campos colocados en la plantilla coincidan con tus DAOs.
+                </p>
+                <div v-if="available.length === 0" class="p-4 text-center text-[11px] text-slate-400 italic border border-dashed rounded">
+                    No hay otros reportes con plantilla disponibles.
+                </div>
+                <select v-else v-model="selectedSource"
+                    class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option :value="null" disabled>— elige un reporte —</option>
+                    <option v-for="r in available" :key="r.id" :value="r.id">
+                        {{ r.name }}{{ r.code ? ' (' + r.code + ')' : '' }}
+                    </option>
+                </select>
+            </div>
+            <template #footer>
+                <button class="px-4 py-2 text-xs font-bold rounded-lg border hover:bg-white uppercase" @click="pickerOpen = false">Cancelar</button>
+                <button class="px-4 py-2 text-xs font-bold rounded-lg bg-blue-600 text-white hover:bg-blue-700 uppercase disabled:opacity-50"
+                    :disabled="!selectedSource || copying" @click="doCopyTemplate">
+                    {{ copying ? 'Copiando…' : 'Usar esta plantilla' }}
+                </button>
+            </template>
+        </BaseModal>
     </div>
 </template>
 
@@ -60,6 +99,8 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '@/shared/services/api'
 import { API } from '@/shared/api'
+import BaseModal from '@/app/components/ui/modal/BaseModal.vue'
+import { useToast } from '@/app/composables/useToast'
 
 const props = defineProps<{ reportId: string | number }>()
 const emit = defineEmits<{
@@ -73,6 +114,39 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const hostedUrl = ref<string | null>(null)
 let nubofiOrigin = ''
+
+// "Usar plantilla de otro reporte": copia solo el .nofr, sin tocar DAOs/firmantes.
+const pickerOpen = ref(false)
+const copying = ref(false)
+const available = ref<Array<{ id: number; name: string; code: string | null }>>([])
+const selectedSource = ref<number | null>(null)
+
+async function openPicker() {
+    selectedSource.value = null
+    try {
+        const { data } = await api.get(API.REPORTS_API.reports.templatesAvailable(props.reportId))
+        available.value = data?.data ?? []
+        pickerOpen.value = true
+    } catch {
+        useToast().error('No se pudieron cargar los reportes con plantilla.')
+    }
+}
+
+async function doCopyTemplate() {
+    if (!selectedSource.value) return
+    copying.value = true
+    try {
+        await api.post(API.REPORTS_API.reports.copyTemplateFrom(props.reportId), { source_id: selectedSource.value })
+        pickerOpen.value = false
+        useToast().success('Plantilla copiada. Ajusta los campos a tus DAOs y edítala.')
+        emit('saved')          // el padre marca hasTemplate = true
+        await open('view')     // recarga el iframe con la nueva plantilla
+    } catch (e: any) {
+        useToast().error(e?.response?.data?.message ?? 'No se pudo copiar la plantilla.')
+    } finally {
+        copying.value = false
+    }
+}
 
 /** Abre la plantilla en el modo dado: 'view' (solo lectura) o 'edit' (editable). */
 async function open(m: 'view' | 'edit') {

@@ -13,6 +13,9 @@ export default {
             update:   (id: string | number) => apiUrl(`/reports/reports/${id}`),
             delete:   (id: string | number) => apiUrl(`/reports/reports/${id}`),
             template: (id: string | number) => apiUrl(`/reports/reports/${id}/template`),
+            // Reusar la plantilla .nofr de otro reporte (sin copiar DAOs/firmantes).
+            templatesAvailable: (exclude: string | number) => apiUrl(`/reports/reports/templates/available?exclude=${exclude}`),
+            copyTemplateFrom:   (id: string | number) => apiUrl(`/reports/reports/${id}/template/copy-from`),
             // Editor hosted (Nubofi/WOPI): emite access_token y arma la URL hosted.
             editorSession: (id: string | number) => apiUrl(`/wopi/reports/${id}/editor-session`),
             nextCode: apiUrl('/reports/reports/next-code'),
