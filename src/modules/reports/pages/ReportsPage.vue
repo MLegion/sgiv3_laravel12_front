@@ -40,9 +40,6 @@
                 <span v-if="row.isLayout" class="px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-700">
                     LAYOUT
                 </span>
-                <span v-else-if="row.isTemplate" class="px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-700">
-                    PLANTILLA
-                </span>
                 <span v-else class="px-2 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-600">
                     REPORTE
                 </span>
@@ -151,18 +148,16 @@ const columns: DataTableColumn<Report>[] = [
 ]
 
 /* ── Filtro por tipo (reporte / plantilla / layout) ── */
-type ReportType = 'all' | 'report' | 'template' | 'layout'
+type ReportType = 'all' | 'report' | 'layout'
 const typeFilters: { value: ReportType; label: string }[] = [
-    { value: 'all',      label: 'Todos' },
-    { value: 'report',   label: 'Reportes' },
-    { value: 'template', label: 'Plantillas' },
-    { value: 'layout',   label: 'Layouts' },
+    { value: 'all',    label: 'Todos' },
+    { value: 'report', label: 'Reportes' },
+    { value: 'layout', label: 'Layouts' },
 ]
 const typeFilter = ref<ReportType>('all')
 const extraSearch = computed<Record<string, any>>(() => {
     switch (typeFilter.value) {
-        case 'report':   return { is_layout: '0', is_template: '0' }
-        case 'template': return { is_template: '1' }
+        case 'report':   return { is_layout: '0' }
         case 'layout':   return { is_layout: '1' }
         default:         return {}
     }

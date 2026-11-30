@@ -60,7 +60,6 @@
                     <FormInput label="NOMBRE" v-model="form.name" required />
                     <FormInput label="CÓDIGO" v-model="form.code" />
                     <FormInput label="DESCRIPCIÓN" v-model="form.description" />
-                    <FormSwitch label="ES PLANTILLA" v-model="form.is_template" />
 
                     <div class="pt-2 border-t space-y-3">
                         <FormSwitch label="ES LAYOUT (plantilla maestra)" v-model="form.is_layout" />
@@ -140,7 +139,6 @@ const form = reactive({
     name:        '',
     code:        '',
     description: '',
-    is_template: false,
     is_layout:   false,
     layout_id:   null as number | null,
     status:      true,
@@ -203,7 +201,6 @@ async function loadData() {
         form.name        = report.name
         form.code        = report.code ?? ''
         form.description = report.description ?? ''
-        form.is_template = report.isTemplate
         form.is_layout   = report.isLayout ?? false
         form.layout_id   = report.layoutId ?? null
         form.status      = report.status
@@ -232,7 +229,6 @@ async function submit(forceActivate = false) {
             name:        form.name,
             code:        form.code || null,
             description: form.description || null,
-            is_template: form.is_template,
             is_layout:   form.is_layout,
             // si es layout, no deriva de ninguno
             layout_id:   form.is_layout ? null : form.layout_id,
