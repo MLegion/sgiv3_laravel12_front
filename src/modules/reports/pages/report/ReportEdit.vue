@@ -62,22 +62,22 @@
                     <FormInput label="DESCRIPCIÓN" v-model="form.description" />
 
                     <div class="pt-2 border-t space-y-3">
-                        <FormSwitch label="ES LAYOUT (plantilla maestra)" v-model="form.is_layout" />
+                        <FormSwitch label="ES PLANTILLA (maestra)" v-model="form.is_layout" />
                         <p class="text-[11px] text-slate-500 leading-snug">
-                            Un <strong>layout</strong> aporta cabecera, pie, configuración de página y
+                            Una <strong>plantilla</strong> aporta cabecera, pie, configuración de página y
                             membrete/fondo que otros reportes heredan.
                         </p>
 
                         <div v-if="!form.is_layout" class="space-y-1">
-                            <label for="re-layout" class="text-xs font-medium text-slate-600">DERIVA DEL LAYOUT</label>
+                            <label for="re-layout" class="text-xs font-medium text-slate-600">DERIVA DE LA PLANTILLA</label>
                             <select id="re-layout" v-model="form.layout_id"
                                 class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                <option :value="null">— sin layout (documento autónomo) —</option>
+                                <option :value="null">— sin plantilla (documento autónomo) —</option>
                                 <option v-for="l in layoutOptions" :key="l.id" :value="l.id">
                                     {{ l.name }}{{ l.code ? ' (' + l.code + ')' : '' }}
                                 </option>
                             </select>
-                            <p class="text-[10px] text-slate-400">Hereda cabecera/pie/fondo del layout elegido.</p>
+                            <p class="text-[10px] text-slate-400">Hereda cabecera/pie/fondo de la plantilla elegida.</p>
                         </div>
                     </div>
                 </div>
