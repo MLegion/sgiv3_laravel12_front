@@ -53,6 +53,10 @@
                         @click="router.push({ name: 'reports.reports.edit', params: { id: row.id } })">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l2.651 2.651M7.5 13.85l-.75 3.75 3.75-.75L19.513 7.138a2.121 2.121 0 00-3-3L7.5 13.85z" /></svg>
                     </button>
+                    <button aria-label="Duplicar" type="button" class="border p-1.5 rounded-md text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 transition disabled:opacity-40" title="Duplicar (copia plantilla, DAOs y firmantes)"
+                        :disabled="duplicatingId === row.id" @click="duplicateReport(row)">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" /></svg>
+                    </button>
                     <button aria-label="Eliminar" type="button" class="border p-1.5 rounded-md text-slate-500 hover:text-red-600 hover:bg-red-50 transition" title="Eliminar"
                         @click="router.push({ name: 'reports.reports.delete', params: { id: row.id } })">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 7.5h12m-10.5 0v10.125A1.875 1.875 0 009.375 19.5h5.25A1.875 1.875 0 0016.5 17.625V7.5M9.75 4.875A1.875 1.875 0 0111.625 3h.75A1.875 1.875 0 0114.25 4.875L15 7.5h-6l.75-2.625z" /></svg>
@@ -77,13 +81,36 @@ import { useDataTableFetch } from '@/app/components/ui/datatable/useDataTableFet
 import type { DataTableColumn } from '@/app/components/ui/datatable/types'
 import { API } from '@/shared/api'
 import { api } from '@/shared/services/api'
+import { useConfirm } from '@/app/composables/useConfirm'
+import { useToast } from '@/app/composables/useToast'
 import type { Report } from '@/modules/reports/types/report.type'
 
 const router  = useRouter()
 const creating = ref(false)
+const duplicatingId = ref<number | string | null>(null)
 
 /* ── Ver reporte: modal que pide parámetros y renderiza el PDF ── */
 const previewReportId = ref<number | string | null>(null)
+
+/* ── Duplicar: copia plantilla + DAOs + firmantes; abre el clon para ajustar el DAO ── */
+async function duplicateReport(row: Report) {
+    const ok = await useConfirm().confirm({
+        title: 'Duplicar reporte',
+        message: `Se creará una copia de "${row.name}" (plantilla, DAOs y firmantes) inactiva. Luego solo ajustas el DAO y la activas. ¿Continuar?`,
+        confirmText: 'Duplicar',
+    })
+    if (!ok) return
+    duplicatingId.value = row.id
+    try {
+        const res = await api.post(API.REPORTS_API.reports.duplicate(row.id))
+        useToast().success('Reporte duplicado. Ajusta el DAO y actívalo.')
+        router.push({ name: 'reports.reports.edit', params: { id: res.data.id } })
+    } catch (e: any) {
+        useToast().error(e?.response?.data?.message ?? 'No se pudo duplicar el reporte.')
+    } finally {
+        duplicatingId.value = null
+    }
+}
 
 async function createReport() {
     creating.value = true

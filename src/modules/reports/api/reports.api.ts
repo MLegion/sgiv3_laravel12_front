@@ -9,6 +9,7 @@ export default {
             byId:     (id: string | number) => apiUrl(`/reports/reports/${id}`),
             byCode:   (code: string) => apiUrl(`/reports/reports/by-code/${code}`),
             create:   apiUrl('/reports/reports'),
+            duplicate: (id: string | number) => apiUrl(`/reports/reports/${id}/duplicate`),
             update:   (id: string | number) => apiUrl(`/reports/reports/${id}`),
             delete:   (id: string | number) => apiUrl(`/reports/reports/${id}`),
             template: (id: string | number) => apiUrl(`/reports/reports/${id}/template`),
