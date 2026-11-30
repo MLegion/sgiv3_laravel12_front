@@ -13,6 +13,19 @@
             </button>
         </div>
 
+        <!-- Filtro por tipo -->
+        <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Filtrar por tipo">
+            <span class="text-[11px] font-semibold uppercase text-slate-400 mr-1">Tipo:</span>
+            <button v-for="opt in typeFilters" :key="opt.value" type="button"
+                class="px-3 py-1.5 text-xs font-semibold rounded-full border transition"
+                :class="typeFilter === opt.value
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'"
+                @click="setTypeFilter(opt.value)">
+                {{ opt.label }}
+            </button>
+        </div>
+
         <DataTable
             :columns="columns"
             :rows="rows"
@@ -74,7 +87,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { PlusIcon } from '@heroicons/vue/24/outline'
 import DataTable from '@/app/components/ui/datatable/DataTable.vue'
@@ -137,11 +150,35 @@ const columns: DataTableColumn<Report>[] = [
     { key: 'opciones',    label: 'OPCIONES' },
 ]
 
+/* ── Filtro por tipo (reporte / plantilla / layout) ── */
+type ReportType = 'all' | 'report' | 'template' | 'layout'
+const typeFilters: { value: ReportType; label: string }[] = [
+    { value: 'all',      label: 'Todos' },
+    { value: 'report',   label: 'Reportes' },
+    { value: 'template', label: 'Plantillas' },
+    { value: 'layout',   label: 'Layouts' },
+]
+const typeFilter = ref<ReportType>('all')
+const extraSearch = computed<Record<string, any>>(() => {
+    switch (typeFilter.value) {
+        case 'report':   return { is_layout: '0', is_template: '0' }
+        case 'template': return { is_template: '1' }
+        case 'layout':   return { is_layout: '1' }
+        default:         return {}
+    }
+})
+function setTypeFilter(v: ReportType) {
+    typeFilter.value = v
+    pagination.value.page = 1
+    fetchData()
+}
+
 const {
     rows, loading, pagination, handleChange, fetchData,
     initialSearch, initialSortBy, initialSortDirection,
 } = useDataTableFetch<Report>({
     endpoint: API.REPORTS_API.reports.list,
+    extraSearch,
     // Conserva búsqueda / orden / página / por-página en localStorage.
     persistKey: 'reports.reports.table',
 })
