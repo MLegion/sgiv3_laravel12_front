@@ -15,6 +15,15 @@
             <!-- Controles FUERA del documento de Nubofi -->
             <div class="flex items-center gap-2">
                 <button
+                    type="button"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-50"
+                    title="Historial de cambios de la plantilla"
+                    @click="openHistory"
+                >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Historial
+                </button>
+                <button
                     v-if="mode === 'view'"
                     type="button"
                     :disabled="loading || copying"
@@ -92,6 +101,46 @@
                 </button>
             </template>
         </BaseModal>
+
+        <!-- Modal: historial de cambios -->
+        <BaseModal :model-value="historyOpen" @update:model-value="historyOpen = $event" title="Historial de cambios" size="lg">
+            <div class="space-y-2">
+                <p class="text-[11px] text-slate-500">
+                    Versiones guardadas de la plantilla (se conservan las últimas 20). Puedes
+                    <strong>restaurar</strong> o <strong>descargar</strong> una versión.
+                </p>
+                <div v-if="historyLoading" class="py-6 text-center text-xs text-slate-400">Cargando…</div>
+                <div v-else-if="historyItems.length === 0" class="py-6 text-center text-[12px] text-slate-400 italic border border-dashed rounded-lg">
+                    Sin versiones todavía. Se crean al guardar cambios en el editor.
+                </div>
+                <table v-else class="w-full text-xs">
+                    <thead class="text-[10px] uppercase text-slate-400 border-b">
+                        <tr><th class="text-left py-1.5">Fecha</th><th class="text-left">Autor</th><th class="text-right">Tamaño</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="v in historyItems" :key="v.id" class="border-b last:border-0 hover:bg-slate-50">
+                            <td class="py-2">
+                                {{ formatDate(v.created_at) }}
+                                <span v-if="v.exit_save" class="ml-1 text-[9px] px-1 py-0.5 rounded bg-slate-100 text-slate-500 uppercase">cierre</span>
+                                <span v-if="v.note" class="block text-[10px] text-slate-400">{{ v.note }}</span>
+                            </td>
+                            <td>{{ v.user }}</td>
+                            <td class="text-right text-slate-500">{{ formatSize(v.size) }}</td>
+                            <td class="text-right whitespace-nowrap">
+                                <button class="px-2 py-1 text-[11px] rounded border text-slate-600 hover:bg-white" @click="downloadVersion(v.id)">Descargar</button>
+                                <button class="ml-1 px-2 py-1 text-[11px] rounded bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50"
+                                    :disabled="restoringId === v.id" @click="restoreVersion(v.id)">
+                                    {{ restoringId === v.id ? '…' : 'Restaurar' }}
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <template #footer>
+                <button class="px-4 py-2 text-xs font-bold rounded-lg border hover:bg-white uppercase" @click="historyOpen = false">Cerrar</button>
+            </template>
+        </BaseModal>
     </div>
 </template>
 
@@ -101,6 +150,7 @@ import { api } from '@/shared/services/api'
 import { API } from '@/shared/api'
 import BaseModal from '@/app/components/ui/modal/BaseModal.vue'
 import { useToast } from '@/app/composables/useToast'
+import { useConfirm } from '@/app/composables/useConfirm'
 
 const props = defineProps<{ reportId: string | number }>()
 const emit = defineEmits<{
@@ -120,6 +170,69 @@ const pickerOpen = ref(false)
 const copying = ref(false)
 const available = ref<Array<{ id: number; name: string; code: string | null }>>([])
 const selectedSource = ref<number | null>(null)
+
+// ── Historial de cambios ──────────────────────────────────────────────────
+interface VersionRow { id: number; size: number; user: string; exit_save: boolean; note: string | null; created_at: string }
+const historyOpen = ref(false)
+const historyLoading = ref(false)
+const historyItems = ref<VersionRow[]>([])
+const restoringId = ref<number | null>(null)
+
+function formatDate(s: string): string {
+    const d = new Date((s || '').replace(' ', 'T'))
+    return isNaN(d.getTime()) ? (s || '') : d.toLocaleString()
+}
+function formatSize(b: number): string {
+    return b >= 1024 ? (b / 1024).toFixed(1) + ' KB' : b + ' B'
+}
+
+async function openHistory() {
+    historyOpen.value = true
+    historyLoading.value = true
+    try {
+        const { data } = await api.get(API.REPORTS_API.reports.versions(props.reportId))
+        historyItems.value = data?.data ?? []
+    } catch {
+        useToast().error('No se pudo cargar el historial.')
+    } finally {
+        historyLoading.value = false
+    }
+}
+
+async function restoreVersion(versionId: number) {
+    const ok = await useConfirm().confirm({
+        title: 'Restaurar versión',
+        message: 'La plantilla volverá a esta versión. Se guardará como una versión nueva (no se pierde el historial). ¿Continuar?',
+        confirmText: 'Restaurar',
+    })
+    if (!ok) return
+    restoringId.value = versionId
+    try {
+        await api.post(API.REPORTS_API.reports.versionRestore(props.reportId, versionId))
+        useToast().success('Versión restaurada.')
+        historyOpen.value = false
+        emit('saved')
+        await open(mode.value)   // recarga el editor con la versión restaurada
+    } catch (e: any) {
+        useToast().error(e?.response?.data?.message ?? 'No se pudo restaurar.')
+    } finally {
+        restoringId.value = null
+    }
+}
+
+async function downloadVersion(versionId: number) {
+    try {
+        const res = await api.get(API.REPORTS_API.reports.versionDownload(props.reportId, versionId), { responseType: 'blob' })
+        const url = URL.createObjectURL(res.data as Blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `version-${versionId}.nofr`
+        a.click()
+        URL.revokeObjectURL(url)
+    } catch {
+        useToast().error('No se pudo descargar la versión.')
+    }
+}
 
 async function openPicker() {
     selectedSource.value = null

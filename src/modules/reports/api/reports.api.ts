@@ -18,6 +18,10 @@ export default {
             copyTemplateFrom:   (id: string | number) => apiUrl(`/reports/reports/${id}/template/copy-from`),
             // Editor hosted (Nubofi/WOPI): emite access_token y arma la URL hosted.
             editorSession: (id: string | number) => apiUrl(`/wopi/reports/${id}/editor-session`),
+            // Historial de cambios del reporte (.nofr): listar / descargar / restaurar.
+            versions:         (id: string | number) => apiUrl(`/wopi/reports/${id}/versions`),
+            versionDownload:  (id: string | number, v: string | number) => apiUrl(`/wopi/reports/${id}/versions/${v}/download`),
+            versionRestore:   (id: string | number, v: string | number) => apiUrl(`/wopi/reports/${id}/versions/${v}/restore`),
             nextCode: apiUrl('/reports/reports/next-code'),
             // Layouts (plantillas maestras) para el selector "deriva del layout".
             layouts:  apiUrl('/reports/reports/layouts'),
