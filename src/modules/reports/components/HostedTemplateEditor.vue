@@ -169,12 +169,31 @@ async function open(m: 'view' | 'edit') {
     }
 }
 
-// Nubofi puede emitir un postMessage al guardar; lo propagamos como 'saved'.
+// Nubofi emite postMessages: al guardar ('saved') y para renovar el token WOPI antes/al
+// expirar ('nubofi:renew-token'). Sin renovación, una sesión larga perdía trabajo (PutFile
+// y /dataset devolvían 401 al caducar el token ~10h). Ver §8 de sgiv3-wopi-requisitos.
 function onMessage(ev: MessageEvent) {
     if (nubofiOrigin && ev.origin !== nubofiOrigin) return
     const t = typeof ev.data === 'object' ? (ev.data?.type ?? ev.data?.event) : ev.data
     if (t === 'save' || t === 'saved' || t === 'document-saved') {
         emit('saved')
+        return
+    }
+    if (t === 'nubofi:renew-token') {
+        void renewToken(ev)
+    }
+}
+
+/** Emite un access_token WOPI fresco (sesión Sanctum viva en el host) y lo devuelve al iframe. */
+async function renewToken(ev: MessageEvent) {
+    try {
+        const { data } = await api.post(API.REPORTS_API.reports.editorSession(props.reportId), { mode: mode.value })
+        const token = data?.accessToken
+        if (!token) return
+        const target = ev.source as Window | null
+        target?.postMessage({ type: 'nubofi:token', token }, ev.origin || '*')
+    } catch {
+        // Silencioso: Nubofi ya muestra su banner de "sesión por expirar" como respaldo.
     }
 }
 
