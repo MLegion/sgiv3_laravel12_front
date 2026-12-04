@@ -14,7 +14,6 @@
             <FormInput label="CÓDIGO" v-model="form.code" />
             <FormInput label="DESCRIPCIÓN" v-model="form.description" />
             <div class="flex items-center gap-6">
-                <FormSwitch label="ES PLANTILLA" v-model="form.is_template" />
                 <FormSwitch label="ACTIVO" v-model="form.status" />
             </div>
 
@@ -51,7 +50,6 @@ const form = reactive({
     name:        '',
     code:        '',
     description: '',
-    is_template: false,
     status:      false,
 })
 
@@ -74,7 +72,6 @@ async function submit() {
             name:        form.name,
             code:        form.code || null,
             description: form.description || null,
-            is_template: form.is_template,
             status:      form.status,
             daos:        [],
         })

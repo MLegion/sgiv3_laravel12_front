@@ -9,10 +9,22 @@ export default {
             byId:     (id: string | number) => apiUrl(`/reports/reports/${id}`),
             byCode:   (code: string) => apiUrl(`/reports/reports/by-code/${code}`),
             create:   apiUrl('/reports/reports'),
+            duplicate: (id: string | number) => apiUrl(`/reports/reports/${id}/duplicate`),
             update:   (id: string | number) => apiUrl(`/reports/reports/${id}`),
             delete:   (id: string | number) => apiUrl(`/reports/reports/${id}`),
             template: (id: string | number) => apiUrl(`/reports/reports/${id}/template`),
+            // Reusar la plantilla .nofr de otro reporte (sin copiar DAOs/firmantes).
+            templatesAvailable: (exclude: string | number) => apiUrl(`/reports/reports/templates/available?exclude=${exclude}`),
+            copyTemplateFrom:   (id: string | number) => apiUrl(`/reports/reports/${id}/template/copy-from`),
+            // Editor hosted (Nubofi/WOPI): emite access_token y arma la URL hosted.
+            editorSession: (id: string | number) => apiUrl(`/wopi/reports/${id}/editor-session`),
+            // Historial de cambios del reporte (.nofr): listar / descargar / restaurar.
+            versions:         (id: string | number) => apiUrl(`/wopi/reports/${id}/versions`),
+            versionDownload:  (id: string | number, v: string | number) => apiUrl(`/wopi/reports/${id}/versions/${v}/download`),
+            versionRestore:   (id: string | number, v: string | number) => apiUrl(`/wopi/reports/${id}/versions/${v}/restore`),
             nextCode: apiUrl('/reports/reports/next-code'),
+            // Layouts (plantillas maestras) para el selector "deriva del layout".
+            layouts:  apiUrl('/reports/reports/layouts'),
         },
         daos: {
             list:    apiUrl('/reports/daos'),
@@ -25,6 +37,11 @@ export default {
         },
         schema: {
             get: apiUrl('/reports/schema'),
+        },
+        // Firmantes del reporte (tabla report_signers; módulo signatures).
+        signers: {
+            forReport: (id: string | number) => apiUrl(`/signatures/reports/${id}/signers`),
+            roles:     apiUrl('/signatures/signer-roles'),
         },
         convertPdf: apiUrl('/reports/convert-pdf'),
     },
