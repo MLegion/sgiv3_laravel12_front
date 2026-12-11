@@ -23,6 +23,8 @@ export interface Report {
     collegeId:             number | null
     name:                  string
     code:                  string
+    /** Módulo/proceso que pide el reporte (categoría para el filtro). Ver REPORT_MODULES. */
+    module:                string | null
     description:           string | null
     templatePath:          string | null
     templateOriginalName:  string | null
@@ -31,6 +33,8 @@ export interface Report {
     templateId:            number | null
     isLayout:              boolean
     layoutId:              number | null
+    /** Formato de la plantilla: 'nofr' (Nubofi/WOPI) → render vía host; null/otros → docx. */
+    templateFormat:        string | null
     status:                boolean
     daos?:                 ReportDao[]
     charts?:               ChartSpec[] | null

@@ -18,10 +18,15 @@ export default {
             copyTemplateFrom:   (id: string | number) => apiUrl(`/reports/reports/${id}/template/copy-from`),
             // Editor hosted (Nubofi/WOPI): emite access_token y arma la URL hosted.
             editorSession: (id: string | number) => apiUrl(`/wopi/reports/${id}/editor-session`),
-            // Historial de cambios del reporte (.nofr): listar / descargar / restaurar.
+            // Render W4: genera el PDF/docx/doc final del reporte .nofr vía Nubofi (server-a-server).
+            render:        (id: string | number) => apiUrl(`/wopi/reports/${id}/render`),
+            // Miniatura (PNG) del reporte: plantilla sin datos, página 1, cacheada por versión.
+            thumbnail:     (id: string | number) => apiUrl(`/wopi/reports/${id}/thumbnail`),
+            // Historial de cambios del reporte (.nofr): listar / descargar / restaurar / eliminar.
             versions:         (id: string | number) => apiUrl(`/wopi/reports/${id}/versions`),
             versionDownload:  (id: string | number, v: string | number) => apiUrl(`/wopi/reports/${id}/versions/${v}/download`),
             versionRestore:   (id: string | number, v: string | number) => apiUrl(`/wopi/reports/${id}/versions/${v}/restore`),
+            versionDelete:    (id: string | number, v: string | number) => apiUrl(`/wopi/reports/${id}/versions/${v}`),
             nextCode: apiUrl('/reports/reports/next-code'),
             // Layouts (plantillas maestras) para el selector "deriva del layout".
             layouts:  apiUrl('/reports/reports/layouts'),

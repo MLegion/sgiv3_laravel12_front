@@ -132,6 +132,10 @@
                                     :disabled="restoringId === v.id" @click="restoreVersion(v.id)">
                                     {{ restoringId === v.id ? '…' : 'Restaurar' }}
                                 </button>
+                                <button class="ml-1 px-2 py-1 text-[11px] rounded border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                                    :disabled="deletingId === v.id" @click="deleteVersion(v.id)" title="Eliminar esta versión del historial">
+                                    {{ deletingId === v.id ? '…' : 'Eliminar' }}
+                                </button>
                             </td>
                         </tr>
                     </tbody>
@@ -177,6 +181,7 @@ const historyOpen = ref(false)
 const historyLoading = ref(false)
 const historyItems = ref<VersionRow[]>([])
 const restoringId = ref<number | null>(null)
+const deletingId = ref<number | null>(null)
 
 function formatDate(s: string): string {
     const d = new Date((s || '').replace(' ', 'T'))
@@ -202,7 +207,7 @@ async function openHistory() {
 async function restoreVersion(versionId: number) {
     const ok = await useConfirm().confirm({
         title: 'Restaurar versión',
-        message: 'La plantilla volverá a esta versión. Se guardará como una versión nueva (no se pierde el historial). ¿Continuar?',
+        message: 'La plantilla volverá a esta versión. El estado actual se guardará antes como una versión ("Estado anterior"), para que no se pierda. ¿Continuar?',
         confirmText: 'Restaurar',
     })
     if (!ok) return
@@ -217,6 +222,26 @@ async function restoreVersion(versionId: number) {
         useToast().error(e?.response?.data?.message ?? 'No se pudo restaurar.')
     } finally {
         restoringId.value = null
+    }
+}
+
+async function deleteVersion(versionId: number) {
+    const ok = await useConfirm().confirm({
+        title: 'Eliminar versión',
+        message: 'Se eliminará esta versión del historial de forma permanente. Esta acción no se puede deshacer. ¿Continuar?',
+        confirmText: 'Eliminar',
+        variant: 'danger',
+    })
+    if (!ok) return
+    deletingId.value = versionId
+    try {
+        await api.delete(API.REPORTS_API.reports.versionDelete(props.reportId, versionId))
+        historyItems.value = historyItems.value.filter(v => v.id !== versionId)
+        useToast().success('Versión eliminada.')
+    } catch (e: any) {
+        useToast().error(e?.response?.data?.message ?? 'No se pudo eliminar la versión.')
+    } finally {
+        deletingId.value = null
     }
 }
 

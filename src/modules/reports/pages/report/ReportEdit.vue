@@ -6,7 +6,7 @@
             <div class="flex items-center gap-2 flex-wrap">
                 <div
                     class="flex items-center gap-2 px-3 py-1.5 border rounded-lg bg-white text-xs"
-                    :title="!templateState.hasTemplate ? 'Debes subir una plantilla Word antes de activar el reporte.' : ''"
+                    :title="!templateState.hasTemplate ? 'Debes diseñar y guardar la plantilla en el editor antes de activar el reporte.' : ''"
                 >
                     <span class="text-slate-500">Estado:</span>
                     <button type="button"
@@ -45,7 +45,7 @@
             </svg>
             <div>
                 <p class="font-bold text-amber-900">Plantilla requerida</p>
-                <p class="text-[12px] text-amber-800">Este reporte no se podrá activar ni generar hasta que subas una plantilla Word (.docx). Sube el archivo en el panel de la derecha.</p>
+                <p class="text-[12px] text-amber-800">Este reporte no se podrá activar ni generar hasta que diseñes y guardes su plantilla en el editor (panel de la derecha).</p>
             </div>
         </div>
 
@@ -60,6 +60,15 @@
                     <FormInput label="NOMBRE" v-model="form.name" required />
                     <FormInput label="CÓDIGO" v-model="form.code" />
                     <FormInput label="DESCRIPCIÓN" v-model="form.description" />
+
+                    <div>
+                        <label for="re-module" class="block text-xs font-semibold text-slate-500 mb-1 uppercase">Módulo / Proceso</label>
+                        <select id="re-module" v-model="form.module"
+                            class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
+                            <option v-for="m in REPORT_MODULES" :key="m.value" :value="m.value">{{ m.label }}</option>
+                        </select>
+                        <p class="text-[11px] text-slate-400 mt-1">Define en qué módulo/proceso aparece el reporte (para el filtro del catálogo).</p>
+                    </div>
 
                     <div class="pt-2 border-t space-y-3">
                         <FormSwitch label="ES PLANTILLA (maestra)" v-model="form.is_layout" />
@@ -109,6 +118,7 @@
 
 <script setup lang="ts">
 import { reactive, ref, onMounted } from 'vue'
+import { REPORT_MODULES } from '@/modules/reports/constants/reportModules'
 import { useConfirm } from '@/app/composables/useConfirm'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/shared/services/api'
@@ -139,6 +149,7 @@ const form = reactive({
     name:        '',
     code:        '',
     description: '',
+    module:      'general',
     is_layout:   false,
     layout_id:   null as number | null,
     status:      true,
@@ -201,6 +212,7 @@ async function loadData() {
         form.name        = report.name
         form.code        = report.code ?? ''
         form.description = report.description ?? ''
+        form.module      = report.module ?? 'general'
         form.is_layout   = report.isLayout ?? false
         form.layout_id   = report.layoutId ?? null
         form.status      = report.status
@@ -229,6 +241,7 @@ async function submit(forceActivate = false) {
             name:        form.name,
             code:        form.code || null,
             description: form.description || null,
+            module:      form.module || null,
             is_layout:   form.is_layout,
             // si es layout, no deriva de ninguno
             layout_id:   form.is_layout ? null : form.layout_id,

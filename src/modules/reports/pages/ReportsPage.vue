@@ -13,17 +13,27 @@
             </button>
         </div>
 
-        <!-- Filtro por tipo -->
-        <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Filtrar por tipo">
-            <span class="text-[11px] font-semibold uppercase text-slate-400 mr-1">Tipo:</span>
-            <button v-for="opt in typeFilters" :key="opt.value" type="button"
-                class="px-3 py-1.5 text-xs font-semibold rounded-full border transition"
-                :class="typeFilter === opt.value
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'"
-                @click="setTypeFilter(opt.value)">
-                {{ opt.label }}
-            </button>
+        <!-- Filtros: tipo + módulo/proceso -->
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Filtrar por tipo">
+                <span class="text-[11px] font-semibold uppercase text-slate-400 mr-1">Tipo:</span>
+                <button v-for="opt in typeFilters" :key="opt.value" type="button"
+                    class="px-3 py-1.5 text-xs font-semibold rounded-full border transition"
+                    :class="typeFilter === opt.value
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'"
+                    @click="setTypeFilter(opt.value)">
+                    {{ opt.label }}
+                </button>
+            </div>
+            <div class="flex items-center gap-1">
+                <label for="rpt-module-filter" class="text-[11px] font-semibold uppercase text-slate-400 mr-1">Módulo:</label>
+                <select id="rpt-module-filter" v-model="moduleFilter" @change="setModuleFilter"
+                    class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                    <option value="">Todos</option>
+                    <option v-for="m in REPORT_MODULES" :key="m.value" :value="m.value">{{ m.label }}</option>
+                </select>
+            </div>
         </div>
 
         <DataTable
@@ -36,6 +46,16 @@
             :sort-direction="initialSortDirection"
             @change="handleChange"
         >
+            <template #cell-thumb="{ row }">
+                <ReportThumbnail :report-id="row.id" :enabled="row.templateFormat === 'nofr'" />
+            </template>
+
+            <template #cell-module="{ row }">
+                <span class="px-2 py-1 text-xs font-medium rounded-full bg-sky-100 text-sky-700">
+                    {{ reportModuleLabel(row.module) }}
+                </span>
+            </template>
+
             <template #cell-is_template="{ row }">
                 <span v-if="row.isLayout" class="px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-700">
                     PLANTILLA
@@ -87,8 +107,10 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { PlusIcon } from '@heroicons/vue/24/outline'
+import { REPORT_MODULES, reportModuleLabel } from '@/modules/reports/constants/reportModules'
 import DataTable from '@/app/components/ui/datatable/DataTable.vue'
 import ReportPreviewModal from '@/modules/reports/components/ReportPreviewModal.vue'
+import ReportThumbnail from '@/modules/reports/components/ReportThumbnail.vue'
 import { hasTemplateBuilder } from '@/modules/reports/templateBuilders'
 import { useDataTableFetch } from '@/app/components/ui/datatable/useDataTableFetch'
 import type { DataTableColumn } from '@/app/components/ui/datatable/types'
@@ -140,8 +162,10 @@ async function createReport() {
 
 const columns: DataTableColumn<Report>[] = [
     { key: 'id',          label: '#',       field: 'id',          sortable: true },
+    { key: 'thumb',       label: '' },
     { key: 'name',        label: 'NOMBRE',  field: 'name',        sortable: true, searchable: true },
     { key: 'code',        label: 'CÓDIGO',  field: 'code',        searchable: true },
+    { key: 'module',      label: 'MÓDULO' },
     { key: 'is_template', label: 'TIPO' },
     { key: 'status',      label: 'ESTADO' },
     { key: 'opciones',    label: 'OPCIONES' },
@@ -154,16 +178,34 @@ const typeFilters: { value: ReportType; label: string }[] = [
     { value: 'report', label: 'Reportes' },
     { value: 'layout', label: 'Plantillas' },
 ]
-const typeFilter = ref<ReportType>('all')
+/* Persistencia de los filtros (Tipo + Módulo) en localStorage → sobreviven al refresh. */
+const FILTERS_KEY = 'reports.reports.filters'
+const storedFilters = (() => {
+    try { return JSON.parse(localStorage.getItem(FILTERS_KEY) || '{}') } catch { return {} }
+})()
+const typeFilter = ref<ReportType>(
+    (['all', 'report', 'layout'] as const).includes(storedFilters.type) ? storedFilters.type : 'all',
+)
+/* ── Filtro por módulo/proceso ── */
+const moduleFilter = ref<string>(typeof storedFilters.module === 'string' ? storedFilters.module : '')
+function persistFilters() {
+    try { localStorage.setItem(FILTERS_KEY, JSON.stringify({ type: typeFilter.value, module: moduleFilter.value })) } catch { /* ignore */ }
+}
 const extraSearch = computed<Record<string, any>>(() => {
-    switch (typeFilter.value) {
-        case 'report':   return { is_layout: '0' }
-        case 'layout':   return { is_layout: '1' }
-        default:         return {}
-    }
+    const s: Record<string, any> = {}
+    if (typeFilter.value === 'report') s.is_layout = '0'
+    if (typeFilter.value === 'layout') s.is_layout = '1'
+    if (moduleFilter.value) s.module = moduleFilter.value
+    return s
 })
 function setTypeFilter(v: ReportType) {
     typeFilter.value = v
+    persistFilters()
+    pagination.value.page = 1
+    fetchData()
+}
+function setModuleFilter() {
+    persistFilters()
     pagination.value.page = 1
     fetchData()
 }

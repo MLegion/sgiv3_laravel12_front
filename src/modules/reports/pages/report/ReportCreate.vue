@@ -28,7 +28,7 @@
             </div>
 
             <p class="text-[11px] text-slate-400">
-                Al crear el reporte se te redirigirá a la pantalla de edición, donde podrás subir la plantilla Word y vincular los DAOs.
+                Al crear el reporte se te redirigirá a la pantalla de edición, donde podrás diseñar la plantilla en el editor y vincular los DAOs.
             </p>
         </div>
     </div>

@@ -117,6 +117,48 @@ export function useReportGenerator() {
         return res.data as Blob
     }
 
+    /** Lee el mensaje de error cuando la respuesta viene como Blob (responseType:'blob'). */
+    async function blobErrorMessage(e: any, fallback: string): Promise<string> {
+        const data = e?.response?.data
+        if (data instanceof Blob) {
+            try {
+                const parsed = JSON.parse(await data.text())
+                if (parsed?.message) return parsed.message
+            } catch { /* no era JSON */ }
+        }
+        return e?.response?.data?.message ?? e?.message ?? fallback
+    }
+
+    /**
+     * Render W4 (plantillas `.nofr`): el PDF/docx/doc lo produce Nubofi server-a-server.
+     * SGIv3 arma el dataset de los DAOs del lado del backend (con el permiso del usuario)
+     * y devuelve el documento ya renderizado. Reemplaza al pipeline docxtemplater para los
+     * reportes migrados a Nubofi. No ejecuta DAOs ni rellena plantillas en el cliente.
+     */
+    async function hostRender(
+        report: Report,
+        params: Record<string, unknown>,
+        format: 'pdf' | 'docx' | 'doc',
+        filename?: string,
+    ): Promise<{ blob: Blob; filename: string; report: Report }> {
+        loading.value = true
+        error.value   = null
+        try {
+            const res = await api.post(
+                API.REPORTS_API.reports.render(report.id),
+                { format, ...params },
+                { responseType: 'blob' },
+            )
+            const name = `${filename ?? report.code ?? report.name ?? 'reporte'}.${format}`
+            return { blob: res.data as Blob, filename: name, report }
+        } catch (e: any) {
+            error.value = await blobErrorMessage(e, 'Error al generar el reporte en Nubofi.')
+            throw new Error(error.value)
+        } finally {
+            loading.value = false
+        }
+    }
+
     /** Ejecuta todo el pipeline y devuelve el Blob DOCX ya relleno. */
     async function generate(options: GenerateOptions): Promise<{ blob: Blob; filename: string; report: Report }> {
         loading.value = true
@@ -196,15 +238,23 @@ export function useReportGenerator() {
         URL.revokeObjectURL(url)
     }
 
-    /** Descarga el DOCX directo. */
-    async function download(options: GenerateOptions): Promise<void> {
-        const { blob, filename } = await generate(options)
+    /** Dispara la descarga de un blob en el navegador. */
+    function triggerDownload(blob: Blob, filename: string): void {
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
         a.download = filename
         a.click()
         URL.revokeObjectURL(url)
+    }
+
+    /** Descarga el documento directo. Reportes `.nofr` → render vía Nubofi; resto → DOCX (docxtemplater). */
+    async function download(options: GenerateOptions): Promise<void> {
+        const report = await fetchReport(options)
+        const { blob, filename } = report.templateFormat === 'nofr'
+            ? await hostRender(report, options.params ?? {}, 'docx', options.filename)
+            : await generate(options)
+        triggerDownload(blob, filename)
     }
 
     /** Renderiza el DOCX como HTML dentro de un contenedor (usando docx-preview). */
@@ -260,15 +310,13 @@ export function useReportGenerator() {
         }
     }
 
-    /** Descarga el PDF directamente. */
+    /** Descarga el PDF directamente. Reportes `.nofr` → render vía Nubofi; resto → PDF client-side. */
     async function downloadPdf(options: GenerateOptions): Promise<void> {
-        const { blob, filename } = await generatePdf(options)
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = filename
-        a.click()
-        URL.revokeObjectURL(url)
+        const report = await fetchReport(options)
+        const { blob, filename } = report.templateFormat === 'nofr'
+            ? await hostRender(report, options.params ?? {}, 'pdf', options.filename)
+            : await generatePdf(options)
+        triggerDownload(blob, filename)
     }
 
     /**
@@ -277,7 +325,12 @@ export function useReportGenerator() {
      * Para usar en un <iframe>: crear un objectURL del blob.
      */
     async function renderPdf(options: GenerateOptions): Promise<{ blob: Blob; filename: string; report: Report }> {
-        const { blob: docxBlob, filename: docxName, report } = await generate(options)
+        // Reportes `.nofr`: el PDF lo genera Nubofi directamente (no hay DOCX intermedio).
+        const report = await fetchReport(options)
+        if (report.templateFormat === 'nofr') {
+            return hostRender(report, options.params ?? {}, 'pdf', options.filename)
+        }
+        const { blob: docxBlob, filename: docxName } = await generate(options)
         const pdf = await convertToPdf(docxBlob, docxName)
         const filename = `${options.filename ?? report.code ?? report.name ?? 'reporte'}.pdf`
         return { blob: pdf, filename, report }
@@ -295,5 +348,5 @@ export function useReportGenerator() {
         return res.data as Blob
     }
 
-    return { loading, error, generate, download, preview, generatePdf, downloadPdf, renderPdf, convertToPdf, generateFromContext, downloadFromContext }
+    return { loading, error, generate, download, preview, generatePdf, downloadPdf, renderPdf, convertToPdf, generateFromContext, downloadFromContext, hostRender }
 }

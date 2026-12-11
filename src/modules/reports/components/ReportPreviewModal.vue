@@ -23,7 +23,17 @@
                                 <label :for="`rpm-param-${p.name}`" class="block text-xs font-semibold text-slate-500 mb-1 uppercase">
                                     {{ p.name }}<span v-if="p.required" class="text-red-500"> *</span>
                                 </label>
+                                <select
+                                    v-if="isSelect(p.name)"
+                                    :id="`rpm-param-${p.name}`"
+                                    v-model="values[p.name]"
+                                    class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white"
+                                >
+                                    <option value="">— Selecciona —</option>
+                                    <option v-for="o in (options[p.name] ?? [])" :key="o.value" :value="String(o.value)">{{ o.label }}</option>
+                                </select>
                                 <input
+                                    v-else
                                     :id="`rpm-param-${p.name}`"
                                     v-model="values[p.name]"
                                     :type="inputType(p.dataType)"
@@ -85,6 +95,40 @@ function inputType(dt: string): string {
     return 'text'
 }
 
+// Parámetros "conocidos" que se capturan como DESPLEGABLE de catálogo (en vez de escribir el id).
+// value = id que espera el DAO; label = texto visible. Fácil de extender a otros catálogos.
+function teacherLabel(t: any): string {
+    const n = t.full_name || t.name
+        || [t.names, t.first_surname, t.second_surname].filter(Boolean).join(' ')
+        || [t.employee?.names, t.employee?.first_surname, t.employee?.second_surname].filter(Boolean).join(' ')
+        || `Docente ${t.id}`
+    return String(n).trim()
+}
+const KNOWN_SELECTS: Record<string, { url: string; map: (o: any) => { value: number | string; label: string } }> = {
+    teacher_id: {
+        url: '/api/v1/sca/teachers?per_page=500&order_by=id',
+        map: (t) => ({ value: t.id, label: teacherLabel(t) }),
+    },
+    period_id: {
+        url: '/api/v1/school-services/college-academic-periods?per_page=200',
+        map: (p) => ({ value: p.id, label: p.academic_period?.name ?? p.academicPeriod?.name ?? p.name ?? `Periodo ${p.id}` }),
+    },
+    modality_id: {
+        url: '/api/v1/school-services/modalities?per_page=200',
+        map: (m) => ({ value: m.id, label: m.name ?? `Modalidad ${m.id}` }),
+    },
+}
+const options = reactive<Record<string, Array<{ value: number | string; label: string }>>>({})
+function isSelect(name: string): boolean { return !!KNOWN_SELECTS[name] }
+async function loadOptions(name: string) {
+    const cfg = KNOWN_SELECTS[name]; if (!cfg) return
+    try {
+        const r = await api.get(cfg.url)
+        const list: any[] = r.data?.items ?? r.data?.data ?? (Array.isArray(r.data) ? r.data : [])
+        options[name] = list.map(cfg.map)
+    } catch { options[name] = [] }
+}
+
 function buildParams(): Record<string, unknown> {
     const params: Record<string, unknown> = {}
     for (const p of requestParams.value) {
@@ -122,6 +166,8 @@ async function loadReport(id: number | string) {
             }
         }
         requestParams.value = Array.from(byName.values())
+        // Precarga de catálogos para los parámetros que son desplegable (docente/periodo/modalidad).
+        for (const p of requestParams.value) if (isSelect(p.name)) loadOptions(p.name)
     } catch (e: any) {
         error.value = e?.response?.data?.message ?? 'No se pudo cargar el reporte.'
     } finally {
