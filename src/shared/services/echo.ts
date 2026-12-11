@@ -4,8 +4,12 @@
  * - El servidor está en {host}:8081 (puerto del WS, expuesto por php84).
  * - El esquema (ws/wss) se decide por el protocolo de la página: si la SPA
  *   se cargó por https, usamos wss para evitar mixed-content.
- * - El token de Sanctum se envía en el header `Authorization` para autenticar
- *   los canales privados (ej: `private-users.{id}`).
+ * - La autorización de canales privados (ej: `private-users.{id}`) se delega a un
+ *   `authorizer` que POSTea a /api/v1/broadcasting/auth con la MISMA instancia axios
+ *   `api`: así manda la cookie de sesión (withCredentials), el header `X-XSRF-TOKEN`
+ *   (CSRF de Sanctum) y, en transición, el Bearer de localStorage. Antes se usaba
+ *   `authEndpoint` + `auth.headers` con sólo Bearer, que bajo Sanctum stateful fallaba
+ *   con 419 (sin cookie ni CSRF) en el XHR de pusher-js.
  *
  * Vista: importa este módulo desde main.ts. La configuración se aplica al
  * objeto `window.Echo` y queda accesible desde stores y composables.
@@ -13,6 +17,7 @@
 
 import Echo from 'laravel-echo'
 import Pusher from 'pusher-js'
+import { api } from '@/shared/services/api'
 
 declare global {
     interface Window {
@@ -34,15 +39,6 @@ const host    = typeof window !== 'undefined' ? window.location.hostname : 'loca
 //    puerto de la página vía proxy.
 const port    = 8081
 
-// Endpoint para autorización de canales privados — pasa por nuestro nginx
-// (mismo dominio que el API) para reusar la sesión Sanctum.
-function authEndpoint(): string {
-    if (typeof window === 'undefined') return '/api/v1/broadcasting/auth'
-    // Si la página está en https con vite (puerto 5173), el proxy de Vite ya
-    // reenvía /api → nginx. Usamos URL relativa para no chocar mixed-content.
-    return '/api/v1/broadcasting/auth'
-}
-
 window.Echo = new Echo({
     broadcaster: 'reverb',
     key:         'sgiv3-dev-key',
@@ -51,18 +47,20 @@ window.Echo = new Echo({
     wssPort:     port,
     forceTLS:    isHttps,
     enabledTransports: isHttps ? ['wss'] : ['ws'],
-    authEndpoint: authEndpoint(),
-    auth: {
-        headers: {
-            // Lazy: el token se lee en cada handshake desde localStorage.
-            // (Echo lo invoca al subscribirse, no al crear la instancia.)
-            get Authorization() {
-                const t = localStorage.getItem('token')
-                return t ? `Bearer ${t}` : ''
-            },
-            Accept: 'application/json',
+    // Autorizador propio: reusa la instancia `api` (withCredentials + X-XSRF-TOKEN +
+    // Bearer de transición) para que la autorización de canales privados funcione
+    // tanto por cookie de sesión (Sanctum stateful) como por token. Evita el 419 del
+    // XHR de pusher-js, que no mandaba cookie ni CSRF.
+    authorizer: (channel) => ({
+        authorize: (socketId, callback) => {
+            api.post('/api/v1/broadcasting/auth', {
+                socket_id:    socketId,
+                channel_name: channel.name,
+            })
+                .then(res => callback(null, res.data))
+                .catch(err => callback(err instanceof Error ? err : new Error(String(err)), null))
         },
-    },
+    }),
 })
 
 export default window.Echo
