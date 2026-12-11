@@ -46,7 +46,23 @@ export async function ensureCsrfCookie(): Promise<void> {
     await api.get('/sanctum/csrf-cookie')
 }
 
-api.interceptors.request.use(config => {
+const MUTATING_METHODS = new Set(['post', 'put', 'patch', 'delete'])
+const hasXsrfCookie = (): boolean =>
+    typeof document !== 'undefined' &&
+    document.cookie.split('; ').some(c => c.startsWith('XSRF-TOKEN='))
+
+api.interceptors.request.use(async config => {
+    // [3G] CSRF: antes de CUALQUIER mutación, garantiza la cookie XSRF-TOKEN si aún
+    // no existe. Cubre los POST públicos (login/registro/forgot/reset) y el borde de
+    // "recargué logueado por token y la primera mutación todavía no tenía cookie".
+    // Idempotente y barato: si la cookie ya está, no hace nada; se salta a sí mismo
+    // (la propia /sanctum/csrf-cookie) para no recursar.
+    const method = (config.method ?? 'get').toLowerCase()
+    const url = config.url ?? ''
+    if (MUTATING_METHODS.has(method) && !url.includes('/sanctum/csrf-cookie') && !hasXsrfCookie()) {
+        await ensureCsrfCookie()
+    }
+
     // Transición: mientras exista token en localStorage se sigue mandando Bearer
     // (compat con impersonación y clientes por token). Con la cookie de sesión
     // activa, Sanctum prioriza la sesión; el token queda como respaldo hasta el
