@@ -55,14 +55,14 @@ const REDIRECT_KEY     = 'post_splash_redirect'
 const VERIFY_EMAIL_PATH = '/admissions/portal/verify-email'
 
 onMounted(async () => {
-    if (!auth.token) {
-        auth.clearSession()
-        return router.replace('/auth/login')
-    }
-
-    // 1️⃣ Asegurar sesión
+    // [flip] cookie-only: asegurar sesión PRIMERO (hydrate consulta /auth/me) y luego
+    // decidir por `isAuthenticated` (=!!user), no por el token.
     if (!auth.hydrated) {
         await auth.hydrate()
+    }
+    if (!auth.isAuthenticated) {
+        auth.clearSession()
+        return router.replace('/auth/login')
     }
     try {
         // 2️⃣ Cargar menú (CLAVE)

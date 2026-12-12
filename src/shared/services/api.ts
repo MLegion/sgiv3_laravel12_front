@@ -63,27 +63,30 @@ api.interceptors.request.use(async config => {
         await ensureCsrfCookie()
     }
 
-    // Transición: mientras exista token en localStorage se sigue mandando Bearer
-    // (compat con impersonación y clientes por token). Con la cookie de sesión
-    // activa, Sanctum prioriza la sesión; el token queda como respaldo hasta el
-    // "flip" final (ver docs/auth-cookie-migration.md).
-    const token = localStorage.getItem('token')
-    if (token) {
-        config.headers.Authorization = `Bearer ${token}`
-    }
+    // [flip] SPA cookie-only: la auth la lleva la cookie de sesión httpOnly (Sanctum
+    // stateful) + X-XSRF-TOKEN que axios añade solo. YA NO se manda Bearer ni se lee
+    // el token de localStorage (se cerró la superficie XSS→robo-de-token). Los clientes
+    // NO-SPA (móvil/externos) siguen por Bearer contra el mismo backend.
     return config
 })
 
 /**
- * 401 handler robusto:
- * - Si estamos dentro de una simulación y el token simulado expira:
- *   restauramos el impersonator_token (del superadmin) y redirigimos a su panel.
- *   Si el backend rechaza también el impersonator_token (ya caducó), hacemos logout completo.
- * - Si no hay simulación, limpia sesión y lleva a login.
- *
- * Evita bucles saltando el interceptor para el endpoint de logout/stop-impersonation.
+ * [flip] 401 handler (cookie-only):
+ * - La sesión la valida el backend por cookie. Un 401 = sesión inválida/expirada →
+ *   limpiamos el caché local y mandamos a login. Impersonación YA es por sesión
+ *   (server-side): al expirar/cerrar, el backend restaura al superadmin; el front
+ *   simplemente recarga (/me reflejará quién es). Ya no hay token que restaurar.
+ * - 403 USER_DISABLED: expulsión con banner (red de seguridad del middleware).
+ * Evita bucles saltando logout/stop-impersonation y rutas /auth.
  */
 let handling401 = false
+
+function purgeLocalAuthCache() {
+    localStorage.removeItem('user')
+    localStorage.removeItem('must_change_password')
+    localStorage.removeItem('selected_college')
+    localStorage.removeItem('active_college_id')
+}
 
 api.interceptors.response.use(
     resp => resp,
@@ -92,68 +95,30 @@ api.interceptors.response.use(
         const status = err.response.status
         const url = err.config?.url || ''
 
-        // 403 USER_DISABLED: red de seguridad si el WS push no llegó. El
-        // middleware EnsureUserNotDisabled bloqueó la request → expulsar al
-        // login con banner. Si YA estamos en /auth/* (caso: usuario
-        // deshabilitado intentando login), dejamos pasar la excepción para
-        // que la página la muestre inline sin nukear localStorage.
+        // 403 USER_DISABLED: red de seguridad si el WS push no llegó. Si YA estamos en
+        // /auth/* (usuario deshabilitado intentando login), dejamos pasar para mostrarlo inline.
         if (status === 403 && err.response?.data?.code === 'USER_DISABLED' && !handling401) {
             if (/\/auth\//.test(window.location.pathname)) {
                 throw err
             }
             handling401 = true
-            localStorage.removeItem('token')
-            localStorage.removeItem('user')
-            localStorage.removeItem('must_change_password')
-            localStorage.removeItem('selected_college')
-            // Sin razón en la URL — solo el flag para mostrar el banner.
+            purgeLocalAuthCache()
             window.location.assign('/auth/login?reason=disabled')
             return new Promise(() => {})
         }
 
-        // Solo actuamos en 401 y evitamos recursión
+        // Solo 401, sin recursión, y no sobre logout/stop ni /auth/me (este último lo
+        // maneja hydrate() para decidir "no autenticado" sin redirigir/colgar aquí).
         if (status !== 401 || handling401) throw err
-        // No re-procesar el propio stop/logout
-        if (/\/(logout|impersonate\/stop)(\?|$)/.test(url)) throw err
+        if (/\/(logout|impersonate\/stop|auth\/me)(\?|$)/.test(url)) throw err
 
         handling401 = true
-        try {
-            const impToken = localStorage.getItem('impersonator_token')
-            const impUser  = localStorage.getItem('impersonator_user')
-
-            if (impToken && impUser) {
-                // Estaba en simulación → restaurar sesión original
-                localStorage.setItem('token', impToken)
-                localStorage.setItem('user', impUser)
-                localStorage.setItem('must_change_password', 'false')
-                localStorage.removeItem('impersonator_token')
-                localStorage.removeItem('impersonator_user')
-                localStorage.removeItem('impersonator_info')
-                localStorage.removeItem('impersonation_expires_at')
-
-                // Forzar recarga para reiniciar stores con el token válido
-                window.location.assign('/superadmin/impersonate')
-                return new Promise(() => {})  // nunca resuelve, se recarga página
-            }
-
-            // Sin impersonación → logout completo
-            localStorage.removeItem('token')
-            localStorage.removeItem('user')
-            localStorage.removeItem('must_change_password')
-            localStorage.removeItem('selected_college')
-
-            // Evita redirigir si ya estamos en login
-            if (!/\/auth\//.test(window.location.pathname)) {
-                window.location.assign('/auth/login')
-                return new Promise(() => {})
-            }
-        } finally {
-            // dejamos handling401=true permanentemente si hubo redirect;
-            // se resetea naturalmente al recargar. Si llegamos acá sin redirect,
-            // reset manual:
-            handling401 = false
+        purgeLocalAuthCache()
+        if (!/\/auth\//.test(window.location.pathname)) {
+            window.location.assign('/auth/login')
+            return new Promise(() => {})
         }
-
+        handling401 = false
         throw err
     }
 )

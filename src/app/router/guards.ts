@@ -16,7 +16,10 @@ export async function authGuard(
     const auth = useAuthStore()
     const menuStore = useMenuStore()
 
-    if (!auth.hydrated && auth.token) {
+    // [flip] cookie-only: SIEMPRE hidratar en la 1ª navegación (consulta /auth/me);
+    // ya no se condiciona a "si hay token" (si no, sin token nadie quedaría
+    // autenticado aunque la cookie de sesión del backend sea válida).
+    if (!auth.hydrated) {
         await auth.hydrate()
     }
 

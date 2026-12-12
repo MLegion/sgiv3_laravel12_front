@@ -24,8 +24,10 @@ export interface ImpersonatorInfo {
 
 export const useAuthStore = defineStore('auth', {
     state: () => ({
-        token: localStorage.getItem('token') as string | null,
-        user: null as AuthUser | null,
+        // [flip] cookie-only: la AUTH la lleva la cookie de sesión httpOnly. `user`
+        // es la fuente de verdad (la confirma /auth/me en hydrate). Se cachea en
+        // localStorage SOLO para pintar al instante al recargar; no es credencial.
+        user: JSON.parse(localStorage.getItem('user') || 'null') as AuthUser | null,
         dashboard: 'default' as string,
         mustChangePassword: false,
         hydrated: false,
@@ -44,20 +46,17 @@ export const useAuthStore = defineStore('auth', {
 
         // Versión de la foto de perfil: al subir una nueva se incrementa para
         // bustear la caché y refrescar el avatar en navbar + perfil a la vez.
-        // Se siembra con un timestamp único por carga para que la URL nunca
-        // coincida con una respuesta vieja cacheada por el navegador.
         avatarVersion: Date.now(),
 
-        // Impersonation state
-        impersonatorToken: localStorage.getItem('impersonator_token') as string | null,
-        impersonatorUser: null as AuthUser | null,
+        // Impersonación: por SESIÓN server-side. El front sólo refleja el estado que
+        // devuelve /auth/me (`impersonator`); no guarda tokens de impersonación.
         impersonator: null as ImpersonatorInfo | null,
-        impersonationExpiresAt: localStorage.getItem('impersonation_expires_at'),
+        impersonationExpiresAt: null as string | null,
     }),
 
     getters: {
         isAuthenticated(): boolean {
-            return !!this.token
+            return !!this.user
         },
         userName(state) : string {
             return state.user?.name ?? ''
@@ -67,7 +66,7 @@ export const useAuthStore = defineStore('auth', {
             return `/api/v1/user/profile/avatar?v=${state.avatarVersion}`
         },
         isImpersonating(state): boolean {
-            return !!state.impersonatorToken
+            return !!state.impersonator
         },
     },
 
@@ -113,11 +112,12 @@ export const useAuthStore = defineStore('auth', {
 
         /** Aplica la sesión emitida (token + user), branding y redirige al splash. */
         applySession(response: LoginResponse, collegeId?: number | null) {
-            this.token = response.access_token
+            // [flip] La sesión (cookie httpOnly) ya la estableció el backend en el
+            // login; `response.access_token` se ignora (sólo para clientes no-SPA).
             this.user = response.user
             this.mustChangePassword = response.must_change_password
+            this.hydrated = true
 
-            localStorage.setItem('token', response.access_token)
             localStorage.setItem('user', JSON.stringify(response.user))
             localStorage.setItem('must_change_password', String(response.must_change_password))
 
@@ -172,90 +172,37 @@ export const useAuthStore = defineStore('auth', {
         async hydrate() {
             if (this.hydrated) return
 
-            // Limpieza proactiva: si la simulación tenía expires_at en el pasado,
-            // cae automáticamente al token del impersonador (antes de que un 401
-            // tenga que disparar el interceptor). Si lo hacemos, debemos sacar
-            // al usuario de la ruta del impersonado — el navegador la conservó
-            // tras cerrar/reabrir y el superadmin no tiene permisos ahí.
-            const expiresAt = localStorage.getItem('impersonation_expires_at')
-            const impersonationFellBack = expiresAt && new Date(expiresAt).getTime() < Date.now()
-            if (impersonationFellBack) {
-                const impToken = localStorage.getItem('impersonator_token')
-                const impUser  = localStorage.getItem('impersonator_user')
-                if (impToken && impUser) {
-                    localStorage.setItem('token', impToken)
-                    localStorage.setItem('user', impUser)
-                    localStorage.setItem('must_change_password', 'false')
-                }
-                localStorage.removeItem('impersonator_token')
-                localStorage.removeItem('impersonator_user')
-                localStorage.removeItem('impersonator_info')
-                localStorage.removeItem('impersonation_expires_at')
-            }
-
-            const storedUser = localStorage.getItem('user')
-            const storeToken = localStorage.getItem('token')
-            const mustChange = localStorage.getItem('must_change_password')
-
-            if (!storeToken) {
+            // [flip] La sesión vive en la cookie httpOnly; la fuente de verdad es
+            // /auth/me. Un 401 = no autenticado (el interceptor NO redirige en /me;
+            // lo decide el router guard). /me también expone el estado de impersonación.
+            try {
+                const { data } = await api.get('/api/v1/auth/me')
+                this.user = data
+                this.mustChangePassword = !!data?.must_change_password
+                this.impersonator = (data?.impersonating && data?.impersonator) ? data.impersonator : null
+                localStorage.setItem('user', JSON.stringify(data))
+            } catch {
+                this.user = null
+                this.impersonator = null
+                this.impersonationExpiresAt = null
+                localStorage.removeItem('user')
+            } finally {
                 this.hydrated = true
-                return
             }
 
-
-            if (storedUser && storeToken) {
-                this.user = JSON.parse(storedUser)
-                this.token = storeToken
-                this.mustChangePassword = mustChange === 'true'
-
-                // Hidrata estado de impersonación si existe (aún vigente)
-                const impToken = localStorage.getItem('impersonator_token')
-                const impUser = localStorage.getItem('impersonator_user')
-                const impInfo = localStorage.getItem('impersonator_info')
-                if (impToken && impUser) {
-                    this.impersonatorToken = impToken
-                    this.impersonatorUser = JSON.parse(impUser)
-                    this.impersonator = impInfo ? JSON.parse(impInfo) : null
-                    this.impersonationExpiresAt = localStorage.getItem('impersonation_expires_at')
-                }
-
-                this.hydrated = true
-
-                // Si arriba caímos del impersonado al superadmin por expiración,
-                // la URL actual sigue siendo la del impersonado: lo sacamos al
-                // panel de simulación, recargamos menú/perfil del SA y NO
-                // hacemos el ping (sería sobre la ruta vieja).
-                if (impersonationFellBack) {
-                    const menu = useMenuStore()
-                    menu.reload().catch(() => {})
-                    this.profileType = null
-                    this.loadProfileType().catch(() => {})
-                    router.replace('/superadmin/impersonate')
-                    return
-                }
-
-                // Ping al backend para verificar que el token siga vivo.
-                // Si el token actual está revocado/expirado, el interceptor 401
-                // lo detecta y limpia la sesión (si hay impersonator_token vivo lo restaura).
-                // Esto cierra el caso de "cerré la ventana y al reabrir el token
-                // ya no sirve pero sigue en localStorage".
-                api.get('/api/v1/auth/me').catch(() => { /* 401 manejado por interceptor */ })
-
-                // Hidratar el branding store (lee cache + aplica CSS vars).
-                // Esto deja navbar/footer/sidebar reactivos desde el primer frame.
-                useBrandingStore().hydrate()
-            }
+            // Branding (lee cache + aplica CSS vars) para navbar/footer reactivos.
+            useBrandingStore().hydrate()
         },
 
         /**
-         * Establece sesión directamente desde token (post-registro sin verificación)
+         * [flip] Post-registro de aspirante sin verificación: el backend ya estableció
+         * la sesión (cookie); ignoramos el token. Firma conservada por el caller.
          */
-        loginWithToken(token: string, user: AuthUser) {
-            this.token = token
-            this.user  = user
+        loginWithToken(_token: string, user: AuthUser) {
+            this.user = user
             this.mustChangePassword = false
+            this.hydrated = true
 
-            localStorage.setItem('token', token)
             localStorage.setItem('user', JSON.stringify(user))
             localStorage.setItem('must_change_password', 'false')
 
@@ -263,43 +210,18 @@ export const useAuthStore = defineStore('auth', {
         },
 
         /**
-         * Inicia la simulación de un usuario.
-         * Guarda el token actual del superadmin como `impersonator_*`
-         * y cambia el token activo al emitido para el usuario objetivo.
+         * Inicia la simulación. La SESIÓN web cambia al usuario simulado server-side
+         * (ImpersonationController::start); el front sólo re-hidrata desde /me.
          */
-        async startImpersonation(payload: {
-            userId: number
-        }) {
+        async startImpersonation(payload: { userId: number }) {
             const { data } = await api.post(`/api/v1/superadmin/impersonate/${payload.userId}`)
 
-            // Preservar sesión original — SOLO si no estábamos ya simulando
-            // (evita pisar el token real del superadmin con el de una simulación previa)
-            if (this.token && this.user && !this.impersonatorToken) {
-                this.impersonatorToken = this.token
-                this.impersonatorUser = this.user
-                localStorage.setItem('impersonator_token', this.token)
-                localStorage.setItem('impersonator_user', JSON.stringify(this.user))
-            }
-            if (data.impersonator) {
-                this.impersonator = data.impersonator
-                localStorage.setItem('impersonator_info', JSON.stringify(data.impersonator))
-            }
-
-            // Activar sesión impersonada
-            this.token = data.access_token
-            this.user = data.user
-            this.mustChangePassword = false
+            // Re-hidratar: /me devolverá al usuario simulado + el impersonador.
+            this.hydrated = false
             this.profileType = null
-            this.impersonationExpiresAt = data.expires_at ?? null
+            await this.hydrate()
+            this.impersonationExpiresAt = data?.expires_at ?? null
 
-            localStorage.setItem('token', data.access_token)
-            localStorage.setItem('user', JSON.stringify(data.user))
-            localStorage.setItem('must_change_password', 'false')
-            if (data.expires_at) {
-                localStorage.setItem('impersonation_expires_at', data.expires_at)
-            }
-
-            // Recarga menú y perfil con el nuevo token
             const menu = useMenuStore()
             await menu.reload()
             await this.loadProfileType()
@@ -308,42 +230,27 @@ export const useAuthStore = defineStore('auth', {
         },
 
         /**
-         * Finaliza la simulación y restaura la sesión del superadmin.
-         * Intenta revocar el token en el backend; aún si falla, restaura el estado.
+         * Finaliza la simulación: el backend restaura la sesión del superadmin; el
+         * front re-hidrata desde /me (vuelve a ser el SA, sin impersonador).
          */
         async stopImpersonation() {
             try {
                 await api.post('/api/v1/superadmin/impersonate/stop')
             } catch {
-                // continuar con restauración
+                // continuar con la restauración local igual
             }
 
-            const impToken = this.impersonatorToken
-            const impUser = this.impersonatorUser
+            this.hydrated = false
+            this.profileType = null
+            this.impersonationExpiresAt = null
+            await this.hydrate()
 
-            if (!impToken || !impUser) {
+            if (!this.user) {
                 this.clearSession()
                 router.replace('/auth/login')
                 return
             }
 
-            this.token = impToken
-            this.user = impUser
-            this.mustChangePassword = false
-            this.profileType = null
-            this.impersonatorToken = null
-            this.impersonatorUser = null
-            this.impersonator = null
-            this.impersonationExpiresAt = null
-
-            localStorage.setItem('token', impToken)
-            localStorage.setItem('user', JSON.stringify(impUser))
-            localStorage.removeItem('impersonator_token')
-            localStorage.removeItem('impersonator_user')
-            localStorage.removeItem('impersonator_info')
-            localStorage.removeItem('impersonation_expires_at')
-
-            // Recarga menú y perfil con el token restaurado
             const menu = useMenuStore()
             await menu.reload()
             await this.loadProfileType()
@@ -361,7 +268,7 @@ export const useAuthStore = defineStore('auth', {
 
         async loadProfileType(): Promise<ProfileType | null> {
             if (this.profileType) return this.profileType
-            if (!this.token) return null
+            if (!this.user) return null
             try {
                 const { data } = await api.get('/api/v1/user/profile')
                 this.profileType = data.type as ProfileType
@@ -394,14 +301,11 @@ export const useAuthStore = defineStore('auth', {
          * Limpia TODO el estado de sesión
          */
         clearSession() {
-            this.token = null
             this.user = null
             this.dashboard = 'default'
             this.mustChangePassword = false
             this.hydrated = false
             this.profileType = null
-            this.impersonatorToken = null
-            this.impersonatorUser = null
             this.impersonator = null
             this.impersonationExpiresAt = null
             this.mfaChallenge = null
@@ -409,6 +313,8 @@ export const useAuthStore = defineStore('auth', {
             this.mfaCollegeId = null
             this.collegeSetup = null
 
+            // Limpia caché local + restos de claves token/impersonación de versiones
+            // previas (ya no se usan en cookie-only, pero las purgamos por si existen).
             localStorage.removeItem('token')
             localStorage.removeItem('user')
             localStorage.removeItem('must_change_password')
@@ -422,15 +328,18 @@ export const useAuthStore = defineStore('auth', {
         },
 
         /**
-         * Logout formal
+         * Logout formal. [flip] Invalida la SESIÓN server-side (cookie httpOnly): con
+         * cookie-only, limpiar localStorage NO cierra la sesión del backend.
          */
-        logout() {
+        async logout() {
             // Recuerda el plantel actual (si hay branding de college) para volver a
             // SU login tras el splash de cierre. Superadmin no tiene branding de
             // college → queda null → login genérico.
             const sn = useBrandingStore().college?.short_name ?? null
             if (sn) sessionStorage.setItem('post_logout_login', sn)
             else sessionStorage.removeItem('post_logout_login')
+
+            try { await api.post('/api/v1/auth/logout') } catch { /* limpiamos y salimos igual */ }
 
             this.clearSession()
             router.replace('/auth/logout')
