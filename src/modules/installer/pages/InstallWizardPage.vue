@@ -1,0 +1,352 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { installService, type PreflightResult } from '@/modules/installer/services/install.service'
+import { markSystemInstalled } from '@/app/router/guards'
+
+const router = useRouter()
+
+const steps = [
+    { key: 'requisitos',  label: 'Requisitos' },
+    { key: 'token',       label: 'Autorización' },
+    { key: 'db',          label: 'Base de datos' },
+    { key: 'institucion', label: 'Institución' },
+    { key: 'listo',       label: 'Listo' },
+] as const
+
+const step = ref(1)
+const busy = ref(false)
+const error = ref<string | null>(null)
+
+// Paso 1 — requisitos
+const preflight = ref<PreflightResult | null>(null)
+
+// Paso 2 — token
+const token = ref('')
+
+// Paso 3 — base de datos
+const runGeo = ref(false)
+const geoPath = ref('')
+const bootstrapDone = ref(false)
+const bootstrapOutput = ref<Array<{ step: string; ok: boolean; output: string }>>([])
+
+// Paso 4 — institución
+const form = reactive({
+    superadmin:  { name: '', email: '', password: '' },
+    institution: { name: '', short_name: '' },
+    admin:       { name: '', first_surname: '', second_surname: '', email: '', password: '' },
+})
+const showPw = reactive<Record<string, boolean>>({ super: false, admin: false })
+
+// Foco al encabezado del paso al cambiar (lectores de pantalla / teclado).
+const headingRef = ref<HTMLElement | null>(null)
+watch(step, () => nextTick(() => headingRef.value?.focus()))
+
+onMounted(loadPreflight)
+
+async function loadPreflight() {
+    busy.value = true
+    error.value = null
+    try {
+        preflight.value = await installService.preflight()
+    } catch (e: any) {
+        error.value = describe(e)
+    } finally {
+        busy.value = false
+    }
+}
+
+async function runBootstrap() {
+    busy.value = true
+    error.value = null
+    try {
+        const res = await installService.bootstrap(token.value, { runGeo: runGeo.value, geoPath: geoPath.value })
+        bootstrapOutput.value = Object.entries(res.steps ?? {}).map(([k, v]) => ({ step: k, ok: v.ok, output: v.output }))
+        if (!res.ok) {
+            error.value = res.message ?? 'Falló el arranque de base de datos.'
+            return
+        }
+        bootstrapDone.value = true
+    } catch (e: any) {
+        error.value = describe(e)
+    } finally {
+        busy.value = false
+    }
+}
+
+async function submitInstitution(e: Event) {
+    const formEl = e.target as HTMLFormElement
+    if (!formEl.checkValidity()) {
+        formEl.reportValidity()
+        return
+    }
+    busy.value = true
+    error.value = null
+    try {
+        const res = await installService.institution({ token: token.value, ...structuredClone(toPlain()) })
+        if (!res.ok) {
+            error.value = res.message ?? 'No se pudo completar la instalación.'
+            return
+        }
+        markSystemInstalled() // el guard ya no redirige a /install
+        step.value = 5
+    } catch (e: any) {
+        error.value = describe(e)
+    } finally {
+        busy.value = false
+    }
+}
+
+function toPlain() {
+    return {
+        superadmin: { ...form.superadmin },
+        institution: { ...form.institution },
+        admin: { ...form.admin },
+    }
+}
+
+const preflightOk = computed(() => preflight.value?.ok === true)
+
+function describe(e: any): string {
+    const d = e?.response?.data
+    if (d?.errors) return Object.values(d.errors).flat().join(' ')
+    return d?.message ?? e?.message ?? 'Error inesperado.'
+}
+
+function stepCircleClass(n: number): string {
+    if (n < step.value) return 'bg-emerald-500 border-emerald-500 text-white'
+    if (n === step.value) return 'border-slate-800 text-slate-800 bg-white'
+    return 'border-slate-300 text-slate-400 bg-white'
+}
+</script>
+
+<template>
+    <div class="min-h-screen bg-slate-100 py-10 px-4">
+        <div class="max-w-2xl mx-auto">
+            <header class="mb-6 text-center">
+                <h1 class="text-2xl font-bold text-slate-800">Instalación de SGIv3</h1>
+                <p class="text-sm text-slate-500 mt-1">Configura tu institución en unos pasos.</p>
+            </header>
+
+            <!-- Stepper -->
+            <nav aria-label="Progreso de la instalación" class="mb-6">
+                <ol class="flex items-center gap-2">
+                    <li v-for="(s, i) in steps" :key="s.key" class="flex items-center gap-2 flex-1">
+                        <div class="flex items-center gap-2">
+                            <span
+                                class="h-7 w-7 shrink-0 rounded-full border flex items-center justify-center text-xs font-semibold"
+                                :class="stepCircleClass(i + 1)"
+                                :aria-current="i + 1 === step ? 'step' : undefined"
+                            >
+                                <svg v-if="i + 1 < step" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                    <path fill-rule="evenodd" d="M16.7 5.3a1 1 0 010 1.4l-7.5 7.5a1 1 0 01-1.4 0L3.3 9.7a1 1 0 111.4-1.4l3.1 3.1 6.8-6.8a1 1 0 011.4 0z" clip-rule="evenodd" />
+                                </svg>
+                                <span v-else>{{ i + 1 }}</span>
+                            </span>
+                            <span class="text-xs font-medium hidden sm:block" :class="i + 1 <= step ? 'text-slate-800' : 'text-slate-400'">{{ s.label }}</span>
+                        </div>
+                        <div v-if="i < steps.length - 1" class="flex-1 h-px bg-slate-200"></div>
+                    </li>
+                </ol>
+            </nav>
+
+            <!-- Alerta de error (asíncrona) -->
+            <div v-if="error" role="alert" class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {{ error }}
+            </div>
+
+            <!-- Paso 1: Requisitos -->
+            <section v-if="step === 1" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+                <h2 ref="headingRef" tabindex="-1" class="text-lg font-semibold text-slate-800 outline-none">Requisitos del servidor</h2>
+                <p v-if="busy" role="status" class="text-sm text-slate-500">Comprobando requisitos…</p>
+                <ul v-else-if="preflight" class="divide-y divide-slate-100">
+                    <li v-for="c in preflight.checks" :key="c.key" class="py-2 flex items-start gap-3">
+                        <span aria-hidden="true" :class="c.ok ? 'text-emerald-600' : (c.required ? 'text-red-600' : 'text-amber-500')">{{ c.ok ? '✓' : (c.required ? '✕' : '!') }}</span>
+                        <span class="flex-1">
+                            <span class="text-sm font-medium text-slate-800">{{ c.label }}</span>
+                            <span class="block text-xs text-slate-500">{{ c.detail }}</span>
+                        </span>
+                    </li>
+                </ul>
+                <div class="flex justify-between pt-2">
+                    <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="loadPreflight" :disabled="busy">Revisar de nuevo</button>
+                    <button type="button" class="px-5 py-2.5 rounded-lg bg-slate-800 text-white font-medium disabled:opacity-40" :disabled="!preflightOk || busy" @click="step = 2">Continuar</button>
+                </div>
+            </section>
+
+            <!-- Paso 2: Token de autorización -->
+            <section v-else-if="step === 2" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+                <h2 ref="headingRef" tabindex="-1" class="text-lg font-semibold text-slate-800 outline-none">Token de instalación</h2>
+                <p class="text-sm text-slate-600">
+                    Por seguridad, la instalación se autoriza con un token que solo puede leerse en el servidor. Ejecuta:
+                </p>
+                <pre class="bg-slate-900 text-slate-100 text-xs rounded-lg p-3 overflow-x-auto">php artisan sgi:install:token</pre>
+                <div class="field">
+                    <label for="install-token" class="block text-sm font-medium text-slate-700 mb-1">Pega el token aquí</label>
+                    <input id="install-token" v-model.trim="token" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-sm" />
+                </div>
+                <div class="flex justify-between pt-2">
+                    <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="step = 1">Atrás</button>
+                    <button type="button" class="px-5 py-2.5 rounded-lg bg-slate-800 text-white font-medium disabled:opacity-40" :disabled="token.length < 8" @click="step = 3">Continuar</button>
+                </div>
+            </section>
+
+            <!-- Paso 3: Base de datos -->
+            <section v-else-if="step === 3" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+                <h2 ref="headingRef" tabindex="-1" class="text-lg font-semibold text-slate-800 outline-none">Preparar la base de datos</h2>
+                <p class="text-sm text-slate-600">Se ejecutarán las migraciones y la carga de fábrica (roles, permisos, catálogos, reportes).</p>
+
+                <div class="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-2">
+                    <label class="flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" v-model="runGeo" class="accent-slate-800" />
+                        Importar catálogo geográfico (SEPOMEX)
+                    </label>
+                    <div v-if="runGeo" class="field">
+                        <label for="geo-path" class="block text-xs font-medium text-slate-600 mb-1">Ruta del archivo SEPOMEX en el servidor</label>
+                        <input id="geo-path" v-model.trim="geoPath" type="text" autocomplete="off" spellcheck="false"
+                            placeholder="/ruta/en/el/servidor/sepomex.txt"
+                            class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs" />
+                    </div>
+                </div>
+
+                <div v-if="bootstrapOutput.length" role="status" class="space-y-2">
+                    <div v-for="o in bootstrapOutput" :key="o.step" class="text-xs">
+                        <span :class="o.ok ? 'text-emerald-600' : 'text-red-600'" aria-hidden="true">{{ o.ok ? '✓' : '✕' }}</span>
+                        <span class="font-medium text-slate-700">{{ o.step }}</span>
+                        <pre v-if="o.output" class="mt-1 bg-slate-900 text-slate-100 rounded p-2 overflow-x-auto whitespace-pre-wrap">{{ o.output }}</pre>
+                    </div>
+                </div>
+
+                <div class="flex justify-between pt-2">
+                    <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="step = 2">Atrás</button>
+                    <button v-if="!bootstrapDone" type="button" class="px-5 py-2.5 rounded-lg bg-slate-800 text-white font-medium disabled:opacity-40" :disabled="busy" @click="runBootstrap">
+                        {{ busy ? 'Ejecutando…' : 'Ejecutar' }}
+                    </button>
+                    <button v-else type="button" class="px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-medium" @click="step = 4">Continuar</button>
+                </div>
+            </section>
+
+            <!-- Paso 4: Institución + admin + superadmin -->
+            <section v-else-if="step === 4" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <h2 ref="headingRef" tabindex="-1" class="text-lg font-semibold text-slate-800 outline-none mb-1">Datos de la institución</h2>
+                <p class="text-xs text-slate-500 mb-4">Los campos marcados con <span aria-hidden="true">*</span> son obligatorios.</p>
+
+                <form class="space-y-6" novalidate @submit.prevent="submitInstitution">
+                    <fieldset class="space-y-3">
+                        <legend class="text-sm font-semibold text-slate-700">Institución</legend>
+                        <div class="field">
+                            <label for="inst-name">Nombre de la institución <span aria-hidden="true">*</span></label>
+                            <input id="inst-name" v-model.trim="form.institution.name" type="text" required maxlength="255" autocomplete="organization" />
+                        </div>
+                        <div class="field">
+                            <label for="inst-short">Clave / siglas <span aria-hidden="true">*</span></label>
+                            <input id="inst-short" v-model.trim="form.institution.short_name" type="text" required maxlength="50" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="space-y-3">
+                        <legend class="text-sm font-semibold text-slate-700">Administrador de la institución</legend>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="field">
+                                <label for="adm-name">Nombre(s) <span aria-hidden="true">*</span></label>
+                                <input id="adm-name" v-model.trim="form.admin.name" type="text" required maxlength="255" autocomplete="given-name" />
+                            </div>
+                            <div class="field">
+                                <label for="adm-first">Apellido paterno <span aria-hidden="true">*</span></label>
+                                <input id="adm-first" v-model.trim="form.admin.first_surname" type="text" required maxlength="255" autocomplete="family-name" />
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label for="adm-second">Apellido materno</label>
+                            <input id="adm-second" v-model.trim="form.admin.second_surname" type="text" maxlength="255" autocomplete="additional-name" />
+                        </div>
+                        <div class="field">
+                            <label for="adm-email">Correo <span aria-hidden="true">*</span></label>
+                            <input id="adm-email" v-model.trim="form.admin.email" type="email" required autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" />
+                        </div>
+                        <div class="field">
+                            <label for="adm-pw">Contraseña <span aria-hidden="true">*</span></label>
+                            <span id="adm-pw-hint" class="hint">Ocho o más caracteres.</span>
+                            <div class="pw-wrap">
+                                <input id="adm-pw" v-model="form.admin.password" :type="showPw.admin ? 'text' : 'password'" required minlength="8" autocomplete="new-password" aria-describedby="adm-pw-hint" />
+                                <button type="button" class="pw-toggle" :aria-pressed="showPw.admin" aria-label="Mostrar contraseña" @click="showPw.admin = !showPw.admin">{{ showPw.admin ? '🙈' : '👁' }}</button>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="space-y-3">
+                        <legend class="text-sm font-semibold text-slate-700">Superadministrador (cuenta de plataforma)</legend>
+                        <div class="field">
+                            <label for="su-name">Nombre <span aria-hidden="true">*</span></label>
+                            <input id="su-name" v-model.trim="form.superadmin.name" type="text" required maxlength="255" autocomplete="name" />
+                        </div>
+                        <div class="field">
+                            <label for="su-email">Correo <span aria-hidden="true">*</span></label>
+                            <input id="su-email" v-model.trim="form.superadmin.email" type="email" required autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" />
+                        </div>
+                        <div class="field">
+                            <label for="su-pw">Contraseña <span aria-hidden="true">*</span></label>
+                            <span id="su-pw-hint" class="hint">Ocho o más caracteres.</span>
+                            <div class="pw-wrap">
+                                <input id="su-pw" v-model="form.superadmin.password" :type="showPw.super ? 'text' : 'password'" required minlength="8" autocomplete="new-password" aria-describedby="su-pw-hint" />
+                                <button type="button" class="pw-toggle" :aria-pressed="showPw.super" aria-label="Mostrar contraseña" @click="showPw.super = !showPw.super">{{ showPw.super ? '🙈' : '👁' }}</button>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <div class="flex justify-between pt-2">
+                        <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="step = 3">Atrás</button>
+                        <button type="submit" class="px-5 py-2.5 rounded-lg bg-slate-800 text-white font-medium disabled:opacity-40" :disabled="busy">
+                            {{ busy ? 'Instalando…' : 'Instalar' }}
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Paso 5: Listo -->
+            <section v-else-if="step === 5" class="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center space-y-4">
+                <div class="text-4xl" aria-hidden="true">🎉</div>
+                <h2 ref="headingRef" tabindex="-1" class="text-lg font-semibold text-slate-800 outline-none">¡Instalación completa!</h2>
+                <p class="text-sm text-slate-600">Tu institución quedó lista. Inicia sesión con las credenciales que acabas de definir.</p>
+                <button type="button" class="px-6 py-2.5 rounded-lg bg-slate-800 text-white font-medium" @click="router.push('/auth/login')">Ir al inicio de sesión</button>
+            </section>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.field { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+.field label { font-size: 0.875rem; font-weight: 500; color: #334155; }
+.field input {
+    width: 100%;
+    font: inherit;
+    font-size: max(1rem, 1em);
+    padding: 0.6rem 0.75rem;
+    min-height: 44px;
+    box-sizing: border-box;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+}
+.field input:focus-visible { outline: 2px solid #0b57d0; outline-offset: 1px; }
+.hint { font-size: 0.8rem; color: #64748b; }
+
+/* Error solo tras interacción (Baseline 2023): no grita en blanco al cargar. */
+.field input:user-invalid { border-color: #d93025; background-color: #fef2f2; }
+.field input:user-valid { border-color: #16a34a; }
+
+.pw-wrap { position: relative; width: 100%; }
+.pw-wrap input { padding-inline-end: 2.75rem; }
+.pw-toggle {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0.25rem;
+    width: 2.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+</style>

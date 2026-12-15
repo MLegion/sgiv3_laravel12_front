@@ -13,6 +13,15 @@ import authRoutes from '@/modules/auth/auth.routes'
 const router = createRouter({
     history: createWebHistory(),
     routes: [
+        // 🧰 INSTALADOR: wizard público de arranque (solo mientras NO está instalado;
+        // el guard redirige aquí si el sistema no tiene datos). Sin AppLayout/auth.
+        {
+            path: '/install',
+            name: 'install',
+            component: () => import('@/modules/installer/pages/InstallWizardPage.vue'),
+            meta: { title: 'Instalación' },
+        },
+
         // 🔓 AUTH / SPLASH: Pantallas de acceso y carga inicial
         {
             path: '/auth',

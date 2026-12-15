@@ -3,16 +3,50 @@ import { useMenuStore} from "@/app/stores/menu.store";
 import type { NavigationGuardNext, RouteLocationNormalized } from 'vue-router'
 import { api } from '@/shared/services/api'
 import { API } from '@/shared/api'
+import { installService } from '@/modules/installer/services/install.service'
 
 const PORTAL_PREFIX        = '/admissions/portal'
 const VERIFY_EMAIL_ROUTE   = '/admissions/portal/verify-email'
 const ONBOARDING_ROUTE     = '/college/onboarding'
+const INSTALL_ROUTE        = '/install'
+
+// Estado de instalación cacheado por sesión de SPA (no cambia salvo al terminar
+// de instalar, que llama markSystemInstalled).
+let systemInstalled: boolean | null = null
+
+/** El wizard lo llama al completar: el guard deja de redirigir a /install. */
+export function markSystemInstalled(): void {
+    systemInstalled = true
+}
+
+async function ensureInstallStatus(): Promise<boolean> {
+    if (systemInstalled !== null) return systemInstalled
+    try {
+        systemInstalled = (await installService.status()).installed
+    } catch {
+        // Fail-safe: si el estado no se puede leer, NO atrapar a usuarios de un
+        // sistema ya en marcha en el instalador.
+        systemInstalled = true
+    }
+    return systemInstalled
+}
 
 export async function authGuard(
     to: RouteLocationNormalized,
     _from: RouteLocationNormalized,
     next: NavigationGuardNext
 ) {
+    // 0. Arranque (first-run): si el sistema NO está instalado, el instalador es
+    // lo único accesible y NO se corre la hidratación de auth (la DB puede no
+    // estar migrada). Si ya está instalado, /install redirige al login.
+    const installed = await ensureInstallStatus()
+    if (!installed) {
+        return to.path === INSTALL_ROUTE ? next() : next(INSTALL_ROUTE)
+    }
+    if (to.path === INSTALL_ROUTE) {
+        return next('/auth/login')
+    }
+
     const auth = useAuthStore()
     const menuStore = useMenuStore()
 

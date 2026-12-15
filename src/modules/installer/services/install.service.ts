@@ -1,0 +1,59 @@
+import { api } from '@/shared/services/api'
+
+export interface PreflightCheck {
+    key: string
+    label: string
+    ok: boolean
+    detail: string
+    required: boolean
+}
+
+export interface PreflightResult {
+    ok: boolean
+    checks: PreflightCheck[]
+}
+
+export interface BootstrapStep {
+    ok: boolean
+    output: string
+}
+
+export interface InstitutionPayload {
+    token: string
+    superadmin: { name: string; email: string; password: string }
+    institution: { name: string; short_name: string }
+    admin: { name: string; first_surname: string; second_surname?: string; email: string; password: string }
+}
+
+/**
+ * Cliente del instalador de arranque (/api/install/*). Endpoints públicos; las
+ * mutaciones van gateadas por el token que el operador lee en el servidor con
+ * `php artisan sgi:install:token`.
+ */
+export const installService = {
+    async status(): Promise<{ installed: boolean; info: Record<string, unknown> | null }> {
+        const { data } = await api.get('/api/install/status')
+        return data
+    },
+
+    async preflight(): Promise<PreflightResult> {
+        const { data } = await api.get('/api/install/preflight')
+        return data
+    },
+
+    async bootstrap(token: string, opts: { runGeo?: boolean; geoPath?: string } = {}) {
+        const { data } = await api.post('/api/install/bootstrap', {
+            token,
+            run_geo: opts.runGeo ?? false,
+            geo_path: opts.geoPath ?? '',
+        }, { headers: { 'X-Install-Token': token } })
+        return data as { ok: boolean; steps: Record<string, BootstrapStep>; message?: string }
+    },
+
+    async institution(payload: InstitutionPayload) {
+        const { data } = await api.post('/api/install/institution', payload, {
+            headers: { 'X-Install-Token': payload.token },
+        })
+        return data as { ok: boolean; installed: boolean; college_id: number | null; message?: string }
+    },
+}
