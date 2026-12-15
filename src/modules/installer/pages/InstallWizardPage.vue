@@ -31,7 +31,15 @@ const dbTest = ref<{ ok: boolean; message: string } | null>(null)
 
 // Paso 4 — preparar (bootstrap)
 const bootstrapDone = ref(false)
-const bootstrapOutput = ref<Array<{ step: string; ok: boolean; output: string }>>([])
+const progress = reactive<{ phase: string; total: number; migrated: number; last: string | null }>({
+    phase: '', total: 0, migrated: 0, last: null,
+})
+const phaseLabel: Record<string, string> = {
+    preparing: 'Preparando…',
+    migrating: 'Creando la estructura de la base de datos',
+    seeding: 'Cargando datos de fábrica (roles, permisos, catálogos, reportes)…',
+    done: 'Listo',
+}
 
 // Paso 5 — institución
 const form = reactive({
@@ -79,19 +87,35 @@ async function probarConexion() {
 async function runBootstrap() {
     busy.value = true
     error.value = null
-    try {
-        const res = await installService.bootstrap(token.value, { ...db })
-        bootstrapOutput.value = Object.entries(res.steps ?? {}).map(([k, v]) => ({ step: k, ok: v.ok, output: v.output }))
-        if (!res.ok) {
-            error.value = res.message ?? 'Falló el arranque de base de datos.'
-            return
+    progress.phase = 'preparing'
+    progress.migrated = 0
+    progress.last = null
+
+    // Se DISPARA el bootstrap pero NO se espera su respuesta: el avance lo dirige
+    // el sondeo de progreso. Así, si el proxy corta la petición larga (504), la
+    // instalación sigue server-side (ignore_user_abort) y el wizard igual avanza.
+    let fatal: any = null
+    installService.bootstrap(token.value, { ...db }).catch((e: any) => {
+        const status = e?.response?.status
+        // 403/422 = error real (token/credenciales); otros (504/red) → el progreso manda.
+        if (status === 400 || status === 403 || status === 422) fatal = e
+    })
+
+    const started = Date.now()
+    const timer = setInterval(async () => {
+        if (fatal) {
+            clearInterval(timer); busy.value = false; error.value = describe(fatal); return
         }
-        bootstrapDone.value = true
-    } catch (e: any) {
-        error.value = describe(e)
-    } finally {
-        busy.value = false
-    }
+        if (Date.now() - started > 60 * 60 * 1000) { // tope 60 min
+            clearInterval(timer); busy.value = false; error.value = 'La preparación tardó demasiado. Revisa el servidor.'; return
+        }
+        try {
+            const p = await installService.bootstrapProgress(token.value)
+            progress.phase = p.phase; progress.total = p.total; progress.migrated = p.migrated; progress.last = p.last
+            if (p.phase === 'done') { clearInterval(timer); busy.value = false; bootstrapDone.value = true }
+            else if (p.phase === 'error') { clearInterval(timer); busy.value = false; error.value = 'Falló el arranque (' + (p.message ?? '') + ').' }
+        } catch { /* reintenta en el próximo tick */ }
+    }, 1200)
 }
 
 async function submitInstitution(e: Event) {
@@ -265,16 +289,18 @@ function stepCircleClass(n: number): string {
                     (no se hace aquí para no exceder el tiempo de la petición web).
                 </div>
 
-                <div v-if="bootstrapOutput.length" role="status" class="space-y-2">
-                    <div v-for="o in bootstrapOutput" :key="o.step" class="text-xs">
-                        <span :class="o.ok ? 'text-emerald-600' : 'text-red-600'" aria-hidden="true">{{ o.ok ? '✓' : '✕' }}</span>
-                        <span class="font-medium text-slate-700">{{ o.step }}</span>
-                        <pre v-if="o.output" class="mt-1 bg-slate-900 text-slate-100 rounded p-2 overflow-x-auto whitespace-pre-wrap">{{ o.output }}</pre>
-                    </div>
+                <!-- Progreso en vivo -->
+                <div v-if="busy || bootstrapDone" role="status" aria-live="polite" class="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-2">
+                    <p class="text-sm font-medium text-slate-800">{{ phaseLabel[progress.phase] ?? (busy ? 'Trabajando…' : 'Listo') }}</p>
+                    <template v-if="progress.phase === 'migrating'">
+                        <progress class="w-full h-2 [&::-webkit-progress-bar]:bg-slate-200 [&::-webkit-progress-value]:bg-slate-800" :value="progress.migrated" :max="progress.total || undefined"></progress>
+                        <p class="text-xs text-slate-600">Migración {{ progress.migrated }}<span v-if="progress.total"> de {{ progress.total }}</span><span v-if="progress.last"> — <code>{{ progress.last }}</code></span></p>
+                    </template>
+                    <p v-else-if="progress.phase === 'seeding'" class="text-xs text-slate-600">Esto puede tardar; se están registrando módulos, roles, catálogos y reportes.</p>
                 </div>
 
                 <div class="flex justify-between pt-2">
-                    <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="step = 3">Atrás</button>
+                    <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" :disabled="busy" @click="step = 3">Atrás</button>
                     <button v-if="!bootstrapDone" type="button" class="px-5 py-2.5 rounded-lg bg-slate-800 text-white font-medium disabled:opacity-40" :disabled="busy" @click="runBootstrap">
                         {{ busy ? 'Ejecutando…' : 'Ejecutar' }}
                     </button>

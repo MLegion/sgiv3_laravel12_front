@@ -65,6 +65,11 @@ export const installService = {
         return data as { ok: boolean; steps: Record<string, BootstrapStep>; message?: string }
     },
 
+    async bootstrapProgress(token: string) {
+        const { data } = await api.get('/api/install/bootstrap/progress', { headers: { 'X-Install-Token': token } })
+        return data as { phase: string; total: number; migrated: number; last: string | null; message: string | null }
+    },
+
     async institution(payload: InstitutionPayload) {
         const { data } = await api.post('/api/install/institution', payload, {
             headers: { 'X-Install-Token': payload.token },
