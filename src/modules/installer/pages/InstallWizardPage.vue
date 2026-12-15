@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { installService, type PreflightResult } from '@/modules/installer/services/install.service'
+import { installService, type DbCredentials, type PreflightResult } from '@/modules/installer/services/install.service'
 import { markSystemInstalled } from '@/app/router/guards'
 
 const router = useRouter()
@@ -10,6 +10,7 @@ const steps = [
     { key: 'requisitos',  label: 'Requisitos' },
     { key: 'token',       label: 'Autorización' },
     { key: 'db',          label: 'Base de datos' },
+    { key: 'preparar',    label: 'Preparar' },
     { key: 'institucion', label: 'Institución' },
     { key: 'listo',       label: 'Listo' },
 ] as const
@@ -25,16 +26,21 @@ const preflight = ref<PreflightResult | null>(null)
 const token = ref('')
 
 // Paso 3 — base de datos
+const db = reactive<DbCredentials>({ host: '127.0.0.1', port: '3306', database: '', username: '', password: '' })
+const dbTest = ref<{ ok: boolean; message: string } | null>(null)
+
+// Paso 4 — preparar (bootstrap)
 const runGeo = ref(false)
 const geoPath = ref('')
 const bootstrapDone = ref(false)
 const bootstrapOutput = ref<Array<{ step: string; ok: boolean; output: string }>>([])
 
-// Paso 4 — institución
+// Paso 5 — institución
 const form = reactive({
     superadmin:  { name: '', email: '', password: '' },
     institution: { name: '', short_name: '' },
     admin:       { name: '', first_surname: '', second_surname: '', email: '', password: '' },
+    app:         { name: '', url: '' },
 })
 const showPw = reactive<Record<string, boolean>>({ super: false, admin: false })
 
@@ -42,7 +48,10 @@ const showPw = reactive<Record<string, boolean>>({ super: false, admin: false })
 const headingRef = ref<HTMLElement | null>(null)
 watch(step, () => nextTick(() => headingRef.value?.focus()))
 
-onMounted(loadPreflight)
+onMounted(() => {
+    loadPreflight()
+    if (typeof window !== 'undefined') form.app.url = window.location.origin
+})
 
 async function loadPreflight() {
     busy.value = true
@@ -56,11 +65,24 @@ async function loadPreflight() {
     }
 }
 
+async function probarConexion() {
+    busy.value = true
+    error.value = null
+    dbTest.value = null
+    try {
+        dbTest.value = await installService.testDb(token.value, { ...db })
+    } catch (e: any) {
+        error.value = describe(e)
+    } finally {
+        busy.value = false
+    }
+}
+
 async function runBootstrap() {
     busy.value = true
     error.value = null
     try {
-        const res = await installService.bootstrap(token.value, { runGeo: runGeo.value, geoPath: geoPath.value })
+        const res = await installService.bootstrap(token.value, { ...db }, { runGeo: runGeo.value, geoPath: geoPath.value })
         bootstrapOutput.value = Object.entries(res.steps ?? {}).map(([k, v]) => ({ step: k, ok: v.ok, output: v.output }))
         if (!res.ok) {
             error.value = res.message ?? 'Falló el arranque de base de datos.'
@@ -83,13 +105,19 @@ async function submitInstitution(e: Event) {
     busy.value = true
     error.value = null
     try {
-        const res = await installService.institution({ token: token.value, ...structuredClone(toPlain()) })
+        const res = await installService.institution({
+            token: token.value,
+            superadmin: { ...form.superadmin },
+            institution: { ...form.institution },
+            admin: { ...form.admin },
+            app: { name: form.app.name || undefined, url: form.app.url || undefined },
+        })
         if (!res.ok) {
             error.value = res.message ?? 'No se pudo completar la instalación.'
             return
         }
         markSystemInstalled() // el guard ya no redirige a /install
-        step.value = 5
+        step.value = 6
     } catch (e: any) {
         error.value = describe(e)
     } finally {
@@ -97,15 +125,8 @@ async function submitInstitution(e: Event) {
     }
 }
 
-function toPlain() {
-    return {
-        superadmin: { ...form.superadmin },
-        institution: { ...form.institution },
-        admin: { ...form.admin },
-    }
-}
-
 const preflightOk = computed(() => preflight.value?.ok === true)
+const dbReady = computed(() => !!db.host && !!db.database && !!db.username)
 
 function describe(e: any): string {
     const d = e?.response?.data
@@ -150,7 +171,6 @@ function stepCircleClass(n: number): string {
                 </ol>
             </nav>
 
-            <!-- Alerta de error (asíncrona) -->
             <div v-if="error" role="alert" class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                 {{ error }}
             </div>
@@ -174,17 +194,14 @@ function stepCircleClass(n: number): string {
                 </div>
             </section>
 
-            <!-- Paso 2: Token de autorización -->
+            <!-- Paso 2: Token -->
             <section v-else-if="step === 2" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
                 <h2 ref="headingRef" tabindex="-1" class="text-lg font-semibold text-slate-800 outline-none">Token de instalación</h2>
-                <p class="text-sm text-slate-600">
-                    Por seguridad, la instalación se autoriza con un token que solo puede leerse en el servidor. Ejecuta:
-                </p>
+                <p class="text-sm text-slate-600">Por seguridad, la instalación se autoriza con un token que solo puede leerse en el servidor. Ejecuta:</p>
                 <pre class="bg-slate-900 text-slate-100 text-xs rounded-lg p-3 overflow-x-auto">php artisan sgi:install:token</pre>
                 <div class="field">
-                    <label for="install-token" class="block text-sm font-medium text-slate-700 mb-1">Pega el token aquí</label>
-                    <input id="install-token" v-model.trim="token" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"
-                        class="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-sm" />
+                    <label for="install-token">Pega el token aquí</label>
+                    <input id="install-token" v-model.trim="token" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" class="font-mono" />
                 </div>
                 <div class="flex justify-between pt-2">
                     <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="step = 1">Atrás</button>
@@ -194,8 +211,52 @@ function stepCircleClass(n: number): string {
 
             <!-- Paso 3: Base de datos -->
             <section v-else-if="step === 3" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+                <h2 ref="headingRef" tabindex="-1" class="text-lg font-semibold text-slate-800 outline-none">Conexión a la base de datos</h2>
+                <p class="text-sm text-slate-600">Estas credenciales se escribirán en el <code>.env</code> al preparar la instalación.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="field sm:col-span-2">
+                        <label for="db-host">Host <span aria-hidden="true">*</span></label>
+                        <input id="db-host" v-model.trim="db.host" type="text" autocomplete="off" spellcheck="false" />
+                    </div>
+                    <div class="field">
+                        <label for="db-port">Puerto <span aria-hidden="true">*</span></label>
+                        <input id="db-port" v-model.trim="db.port" type="text" inputmode="numeric" autocomplete="off" />
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="db-name">Base de datos <span aria-hidden="true">*</span></label>
+                    <input id="db-name" v-model.trim="db.database" type="text" autocomplete="off" spellcheck="false" />
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="field">
+                        <label for="db-user">Usuario <span aria-hidden="true">*</span></label>
+                        <input id="db-user" v-model.trim="db.username" type="text" autocomplete="off" spellcheck="false" />
+                    </div>
+                    <div class="field">
+                        <label for="db-pass">Contraseña</label>
+                        <input id="db-pass" v-model="db.password" type="password" autocomplete="off" />
+                    </div>
+                </div>
+
+                <div v-if="dbTest" role="status" class="text-sm rounded-lg px-3 py-2" :class="dbTest.ok ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'">
+                    {{ dbTest.message }}
+                </div>
+
+                <div class="flex items-center justify-between pt-2">
+                    <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="step = 2">Atrás</button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40" :disabled="!dbReady || busy" @click="probarConexion">
+                            {{ busy ? 'Probando…' : 'Probar conexión' }}
+                        </button>
+                        <button type="button" class="px-5 py-2.5 rounded-lg bg-slate-800 text-white font-medium disabled:opacity-40" :disabled="!dbReady" @click="step = 4">Continuar</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Paso 4: Preparar (bootstrap) -->
+            <section v-else-if="step === 4" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
                 <h2 ref="headingRef" tabindex="-1" class="text-lg font-semibold text-slate-800 outline-none">Preparar la base de datos</h2>
-                <p class="text-sm text-slate-600">Se ejecutarán las migraciones y la carga de fábrica (roles, permisos, catálogos, reportes).</p>
+                <p class="text-sm text-slate-600">Se generará el <code>.env</code> (con APP_KEY y la conexión), se correrán las migraciones y la carga de fábrica.</p>
 
                 <div class="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-2">
                     <label class="flex items-center gap-2 text-sm text-slate-700">
@@ -203,10 +264,8 @@ function stepCircleClass(n: number): string {
                         Importar catálogo geográfico (SEPOMEX)
                     </label>
                     <div v-if="runGeo" class="field">
-                        <label for="geo-path" class="block text-xs font-medium text-slate-600 mb-1">Ruta del archivo SEPOMEX en el servidor</label>
-                        <input id="geo-path" v-model.trim="geoPath" type="text" autocomplete="off" spellcheck="false"
-                            placeholder="/ruta/en/el/servidor/sepomex.txt"
-                            class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs" />
+                        <label for="geo-path" class="text-xs">Ruta del archivo SEPOMEX en el servidor</label>
+                        <input id="geo-path" v-model.trim="geoPath" type="text" autocomplete="off" spellcheck="false" placeholder="/ruta/en/el/servidor/sepomex.txt" class="font-mono text-xs" />
                     </div>
                 </div>
 
@@ -219,16 +278,16 @@ function stepCircleClass(n: number): string {
                 </div>
 
                 <div class="flex justify-between pt-2">
-                    <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="step = 2">Atrás</button>
+                    <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="step = 3">Atrás</button>
                     <button v-if="!bootstrapDone" type="button" class="px-5 py-2.5 rounded-lg bg-slate-800 text-white font-medium disabled:opacity-40" :disabled="busy" @click="runBootstrap">
                         {{ busy ? 'Ejecutando…' : 'Ejecutar' }}
                     </button>
-                    <button v-else type="button" class="px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-medium" @click="step = 4">Continuar</button>
+                    <button v-else type="button" class="px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-medium" @click="step = 5">Continuar</button>
                 </div>
             </section>
 
-            <!-- Paso 4: Institución + admin + superadmin -->
-            <section v-else-if="step === 4" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+            <!-- Paso 5: Institución + admin + superadmin -->
+            <section v-else-if="step === 5" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
                 <h2 ref="headingRef" tabindex="-1" class="text-lg font-semibold text-slate-800 outline-none mb-1">Datos de la institución</h2>
                 <p class="text-xs text-slate-500 mb-4">Los campos marcados con <span aria-hidden="true">*</span> son obligatorios.</p>
 
@@ -295,8 +354,20 @@ function stepCircleClass(n: number): string {
                         </div>
                     </fieldset>
 
+                    <fieldset class="space-y-3">
+                        <legend class="text-sm font-semibold text-slate-700">Aplicación (opcional)</legend>
+                        <div class="field">
+                            <label for="app-name">Nombre de la app</label>
+                            <input id="app-name" v-model.trim="form.app.name" type="text" maxlength="255" autocomplete="off" />
+                        </div>
+                        <div class="field">
+                            <label for="app-url">URL</label>
+                            <input id="app-url" v-model.trim="form.app.url" type="url" maxlength="255" autocomplete="off" spellcheck="false" />
+                        </div>
+                    </fieldset>
+
                     <div class="flex justify-between pt-2">
-                        <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="step = 3">Atrás</button>
+                        <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="step = 4">Atrás</button>
                         <button type="submit" class="px-5 py-2.5 rounded-lg bg-slate-800 text-white font-medium disabled:opacity-40" :disabled="busy">
                             {{ busy ? 'Instalando…' : 'Instalar' }}
                         </button>
@@ -304,8 +375,8 @@ function stepCircleClass(n: number): string {
                 </form>
             </section>
 
-            <!-- Paso 5: Listo -->
-            <section v-else-if="step === 5" class="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center space-y-4">
+            <!-- Paso 6: Listo -->
+            <section v-else-if="step === 6" class="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center space-y-4">
                 <div class="text-4xl" aria-hidden="true">🎉</div>
                 <h2 ref="headingRef" tabindex="-1" class="text-lg font-semibold text-slate-800 outline-none">¡Instalación completa!</h2>
                 <p class="text-sm text-slate-600">Tu institución quedó lista. Inicia sesión con las credenciales que acabas de definir.</p>
@@ -316,7 +387,7 @@ function stepCircleClass(n: number): string {
 </template>
 
 <style scoped>
-.field { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+.field { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; width: 100%; }
 .field label { font-size: 0.875rem; font-weight: 500; color: #334155; }
 .field input {
     width: 100%;

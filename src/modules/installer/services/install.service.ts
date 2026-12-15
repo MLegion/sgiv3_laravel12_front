@@ -13,6 +13,14 @@ export interface PreflightResult {
     checks: PreflightCheck[]
 }
 
+export interface DbCredentials {
+    host: string
+    port: string | number
+    database: string
+    username: string
+    password: string
+}
+
 export interface BootstrapStep {
     ok: boolean
     output: string
@@ -23,12 +31,15 @@ export interface InstitutionPayload {
     superadmin: { name: string; email: string; password: string }
     institution: { name: string; short_name: string }
     admin: { name: string; first_surname: string; second_surname?: string; email: string; password: string }
+    app?: { name?: string; url?: string }
 }
 
 /**
  * Cliente del instalador de arranque (/api/install/*). Endpoints públicos; las
  * mutaciones van gateadas por el token que el operador lee en el servidor con
- * `php artisan sgi:install:token`.
+ * `php artisan sgi:install:token`. El .env real lo GENERA el instalador: las
+ * credenciales de base de datos se capturan aquí y se escriben al .env en el
+ * paso de bootstrap.
  */
 export const installService = {
     async status(): Promise<{ installed: boolean; info: Record<string, unknown> | null }> {
@@ -41,9 +52,15 @@ export const installService = {
         return data
     },
 
-    async bootstrap(token: string, opts: { runGeo?: boolean; geoPath?: string } = {}) {
+    async testDb(token: string, db: DbCredentials) {
+        const { data } = await api.post('/api/install/db/test', { token, db }, { headers: { 'X-Install-Token': token } })
+        return data as { ok: boolean; message: string }
+    },
+
+    async bootstrap(token: string, db: DbCredentials, opts: { runGeo?: boolean; geoPath?: string } = {}) {
         const { data } = await api.post('/api/install/bootstrap', {
             token,
+            db,
             run_geo: opts.runGeo ?? false,
             geo_path: opts.geoPath ?? '',
         }, { headers: { 'X-Install-Token': token } })
