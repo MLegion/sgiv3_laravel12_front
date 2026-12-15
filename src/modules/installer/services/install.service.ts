@@ -54,16 +54,14 @@ export const installService = {
 
     async testDb(token: string, db: DbCredentials) {
         const { data } = await api.post('/api/install/db/test', { token, db }, { headers: { 'X-Install-Token': token } })
-        return data as { ok: boolean; message: string }
+        return data as { ok: boolean; message: string; warnings?: Array<{ key: string; value: string; advice: string }> }
     },
 
-    async bootstrap(token: string, db: DbCredentials, opts: { runGeo?: boolean; geoPath?: string } = {}) {
-        const { data } = await api.post('/api/install/bootstrap', {
-            token,
-            db,
-            run_geo: opts.runGeo ?? false,
-            geo_path: opts.geoPath ?? '',
-        }, { headers: { 'X-Install-Token': token } })
+    async bootstrap(token: string, db: DbCredentials) {
+        const { data } = await api.post('/api/install/bootstrap', { token, db }, {
+            headers: { 'X-Install-Token': token },
+            timeout: 0, // migrate+seed puede tardar; sin timeout del cliente
+        })
         return data as { ok: boolean; steps: Record<string, BootstrapStep>; message?: string }
     },
 

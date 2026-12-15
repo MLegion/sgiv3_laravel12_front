@@ -30,8 +30,6 @@ const db = reactive<DbCredentials>({ host: '127.0.0.1', port: '3306', database: 
 const dbTest = ref<{ ok: boolean; message: string } | null>(null)
 
 // Paso 4 — preparar (bootstrap)
-const runGeo = ref(false)
-const geoPath = ref('')
 const bootstrapDone = ref(false)
 const bootstrapOutput = ref<Array<{ step: string; ok: boolean; output: string }>>([])
 
@@ -82,7 +80,7 @@ async function runBootstrap() {
     busy.value = true
     error.value = null
     try {
-        const res = await installService.bootstrap(token.value, { ...db }, { runGeo: runGeo.value, geoPath: geoPath.value })
+        const res = await installService.bootstrap(token.value, { ...db })
         bootstrapOutput.value = Object.entries(res.steps ?? {}).map(([k, v]) => ({ step: k, ok: v.ok, output: v.output }))
         if (!res.ok) {
             error.value = res.message ?? 'Falló el arranque de base de datos.'
@@ -241,6 +239,9 @@ function stepCircleClass(n: number): string {
                 <div v-if="dbTest" role="status" class="text-sm rounded-lg px-3 py-2" :class="dbTest.ok ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'">
                     {{ dbTest.message }}
                 </div>
+                <div v-for="w in (dbTest?.warnings ?? [])" :key="w.key" class="text-xs rounded-lg px-3 py-2 bg-amber-50 border border-amber-200 text-amber-800">
+                    ⚠️ <code>{{ w.key }}={{ w.value }}</code> — {{ w.advice }}
+                </div>
 
                 <div class="flex items-center justify-between pt-2">
                     <button type="button" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100" @click="step = 2">Atrás</button>
@@ -258,15 +259,10 @@ function stepCircleClass(n: number): string {
                 <h2 ref="headingRef" tabindex="-1" class="text-lg font-semibold text-slate-800 outline-none">Preparar la base de datos</h2>
                 <p class="text-sm text-slate-600">Se generará el <code>.env</code> (con APP_KEY y la conexión), se correrán las migraciones y la carga de fábrica.</p>
 
-                <div class="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-2">
-                    <label class="flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" v-model="runGeo" class="accent-slate-800" />
-                        Importar catálogo geográfico (SEPOMEX)
-                    </label>
-                    <div v-if="runGeo" class="field">
-                        <label for="geo-path" class="text-xs">Ruta del archivo SEPOMEX en el servidor</label>
-                        <input id="geo-path" v-model.trim="geoPath" type="text" autocomplete="off" spellcheck="false" placeholder="/ruta/en/el/servidor/sepomex.txt" class="font-mono text-xs" />
-                    </div>
+                <div class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
+                    El catálogo geográfico (SEPOMEX, ~157k registros) se importa por separado tras instalar, vía CLI:
+                    <code class="block mt-1 bg-amber-100 rounded px-2 py-1">php artisan geo:import &lt;archivo&gt;</code>
+                    (no se hace aquí para no exceder el tiempo de la petición web).
                 </div>
 
                 <div v-if="bootstrapOutput.length" role="status" class="space-y-2">
