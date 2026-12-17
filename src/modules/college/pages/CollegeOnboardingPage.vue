@@ -56,7 +56,12 @@
                                     <FormInput label="NOMBRE DE LA INSTITUCIÓN" v-model="info.name" uppercase />
                                 </div>
                                 <FormInput label="CLAVE / SIGLAS" v-model="info.short_name" uppercase />
+                                <FormInput label="CLAVE CCT (ANTE LA SEP)" v-model="info.cct" uppercase />
                             </div>
+
+                            <p v-if="!info.cct || !info.cct.trim()" class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                ⚠️ Falta la <strong>clave CCT</strong> (Clave de Centro de Trabajo) ante la SEP. Puedes continuar sin ella, pero es un dato obligatorio pendiente.
+                            </p>
 
                             <div class="border-t border-slate-100 pt-4">
                                 <p class="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">Domicilio</p>
@@ -254,6 +259,7 @@ const collegeName = ref<string | null>(null)
 const info = reactive({
     name: '' as string,
     short_name: '' as string,
+    cct: '' as string,
     address: null as string | null,
     geo_settlement_id: null as number | null,
     postal_code: null as string | null,
@@ -308,6 +314,7 @@ onMounted(async () => {
         collegeName.value = setup.college.name
         info.name = setup.college.name ?? ''
         info.short_name = setup.college.short_name ?? ''
+        info.cct = setup.college.cct ?? ''
         info.address = setup.college.address
         info.geo_settlement_id = setup.college.geo_settlement_id
         info.postal_code = setup.college.postal_code
@@ -334,6 +341,7 @@ async function saveInfoAndNext() {
         const res = await updateSetupInfo({
             name: info.name || null,
             short_name: info.short_name || null,
+            cct: info.cct?.trim() || null,
             address: info.address as string,
             geo_settlement_id: info.geo_settlement_id as number,
         })

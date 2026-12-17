@@ -1,0 +1,155 @@
+<template>
+    <div class="space-y-6 max-w-5xl">
+        <FormPageHeader
+            title="Centro de Ayuda"
+            subtitle="Pasos y ayuda contextual según tu rol y la etapa del periodo."
+        />
+
+        <div v-if="loading" class="relative min-h-[200px]">
+            <LoadingOverlay />
+        </div>
+
+        <div v-else-if="stages.length === 0" class="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+            No hay ayuda disponible por ahora para tu rol.
+        </div>
+
+        <template v-else>
+            <section
+                v-for="stage in stages"
+                :key="stage.stage"
+                class="rounded-xl border bg-white"
+                :class="stage.current ? 'border-indigo-200 ring-1 ring-indigo-100' : 'border-slate-200'"
+            >
+                <header class="flex items-center justify-between border-b border-slate-100 px-5 py-3">
+                    <h2 class="text-sm font-black uppercase tracking-widest text-slate-500">
+                        {{ stage.stageLabel }}
+                    </h2>
+                    <span
+                        v-if="stage.current"
+                        class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold uppercase text-indigo-700"
+                    >
+                        Etapa actual
+                    </span>
+                </header>
+
+                <div class="space-y-5 p-5">
+                    <div v-for="group in stage.groups" :key="group.key">
+                        <p class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">
+                            {{ group.label }}
+                            <span class="ml-1 font-semibold normal-case text-slate-400">
+                                {{ doneCount(group) }}/{{ group.entries.length }}
+                            </span>
+                        </p>
+
+                        <ul class="space-y-2">
+                            <li
+                                v-for="entry in group.entries"
+                                :key="entry.id"
+                                class="flex items-start gap-3 rounded-lg border border-slate-100 p-3 hover:border-slate-200"
+                            >
+                                <!-- Indicador de estado (solo accionables) -->
+                                <span class="mt-0.5 shrink-0">
+                                    <CheckCircleIcon
+                                        v-if="entry.state === 'done'"
+                                        class="h-5 w-5 text-emerald-500"
+                                    />
+                                    <ClockIcon
+                                        v-else-if="entry.state === 'pending'"
+                                        class="h-5 w-5 text-amber-500"
+                                    />
+                                    <InformationCircleIcon
+                                        v-else
+                                        class="h-5 w-5 text-slate-300"
+                                    />
+                                </span>
+
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <p class="text-sm font-semibold text-slate-800">{{ entry.title }}</p>
+                                        <span
+                                            v-if="entry.state"
+                                            class="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
+                                            :class="entry.state === 'done'
+                                                ? 'bg-emerald-100 text-emerald-700'
+                                                : 'bg-amber-100 text-amber-700'"
+                                        >
+                                            {{ entry.state === 'done' ? 'Hecho' : 'Pendiente' }}
+                                        </span>
+                                    </div>
+                                    <p class="mt-0.5 text-sm text-slate-500">{{ entry.instructions }}</p>
+
+                                    <p
+                                        v-if="entry.alert"
+                                        class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800"
+                                    >
+                                        ⚠️ {{ entry.alert }}
+                                    </p>
+
+                                    <div class="mt-2 flex flex-wrap items-center gap-3">
+                                        <router-link
+                                            v-if="entry.actionRoute"
+                                            :to="entry.actionRoute"
+                                            class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                                        >
+                                            {{ entry.state === 'done' ? 'Revisar' : 'Ir a hacerlo' }}
+                                            <ArrowRightIcon class="h-3.5 w-3.5" />
+                                        </router-link>
+                                        <a
+                                            v-if="entry.docUrl"
+                                            :href="entry.docUrl"
+                                            target="_blank"
+                                            rel="noopener"
+                                            class="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700"
+                                        >
+                                            Ver manual
+                                            <ArrowTopRightOnSquareIcon class="h-3.5 w-3.5" />
+                                        </a>
+                                    </div>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+        </template>
+    </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import {
+    ArrowRightIcon,
+    ArrowTopRightOnSquareIcon,
+    CheckCircleIcon,
+    ClockIcon,
+    InformationCircleIcon,
+} from '@heroicons/vue/24/outline'
+import { useToast } from '@/app/composables/useToast'
+import FormPageHeader from '@/app/components/ui/FormPageHeader.vue'
+import LoadingOverlay from '@/app/components/ui/LoadingOverlay.vue'
+import { fetchGuidance } from '../services/guidance.service'
+import type { GuidanceGroup, GuidanceStage } from '../types/guidance.type'
+
+const toast = useToast()
+const loading = ref(true)
+const stages = ref<GuidanceStage[]>([])
+
+function doneCount(group: GuidanceGroup): number {
+    return group.entries.filter((e) => e.state === 'done').length
+}
+
+async function load(): Promise<void> {
+    loading.value = true
+    try {
+        const data = await fetchGuidance()
+        stages.value = Array.isArray(data?.stages) ? data.stages : []
+    } catch (e: any) {
+        toast.error(e?.response?.data?.message ?? 'No se pudo cargar la ayuda.')
+        stages.value = []
+    } finally {
+        loading.value = false
+    }
+}
+
+onMounted(load)
+</script>

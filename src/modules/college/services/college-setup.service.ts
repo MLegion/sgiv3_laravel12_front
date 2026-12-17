@@ -13,6 +13,7 @@ export interface CollegeSetupInfo {
         id: number
         name: string
         short_name: string | null
+        cct: string | null
         address: string | null
         geo_settlement_id: number | null
         postal_code: string | null
@@ -37,6 +38,7 @@ export async function fetchSetup(): Promise<CollegeSetupInfo> {
 export async function updateSetupInfo(payload: {
     name?: string | null
     short_name?: string | null
+    cct?: string | null
     address: string
     geo_settlement_id: number
 }): Promise<CollegeSetupInfo> {
