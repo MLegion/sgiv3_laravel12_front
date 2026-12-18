@@ -185,7 +185,7 @@
                                 <select id="affiliation-study-plan" v-model="affiliationForm.study_plan_id" class="w-full border rounded-lg px-3 py-2 text-sm" required>
                                     <option :value="null" disabled>Seleccionar plan...</option>
                                     <option v-for="sp in availableStudyPlans" :key="sp.id" :value="sp.id">
-                                        {{ sp.careerName ?? sp.name }} ({{ sp.officialCode }})
+                                        {{ sp.careerName ?? sp.name }} ({{ sp.officialCode }}){{ sp.statusLabel ? ` — ${sp.statusLabel}` : '' }}
                                     </option>
                                 </select>
                             </div>

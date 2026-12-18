@@ -1,5 +1,6 @@
 import type { ApprovalStatusEnum } from '@/shared/enums/approval-status.enum'
 import type { PeriodTypeEnum } from '@/shared/enums/period-type.enum'
+import type { StudyPlanStatus } from '@/modules/superadmin/constants/studyPlanStatus'
 
 export interface StudyPlanType {
     id: number
@@ -32,6 +33,10 @@ export interface StudyPlanType {
     approvedBy?: number | null
     approvedAt?: string | null
     approvalStatus: ApprovalStatusEnum
+
+    /* Ciclo de vida (SP-1/SP-2): fuente del estado del plan. */
+    status: StudyPlanStatus
+    statusLabel?: string
 
     isActive: boolean
 

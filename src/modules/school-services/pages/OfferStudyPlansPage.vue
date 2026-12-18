@@ -113,7 +113,7 @@
 
                     <template v-else>
                         <div v-if="(studyPlansMap[offer.id] ?? []).length === 0" class="text-xs text-slate-400 italic">
-                            Sin planes de estudio vinculados.
+                            Sin planes de estudio vigentes para esta carrera.
                         </div>
 
                         <ul v-else class="divide-y">
@@ -124,101 +124,39 @@
                             >
                                 <span class="flex items-center gap-2 text-slate-700">
                                     {{ (sp.studyPlan as any)?.officialCode ?? (sp.studyPlan as any)?.name ?? `Plan #${sp.studyPlanId}` }}
-                                    <span
-                                        v-if="(sp.studyPlan as any)?.isActive === false"
-                                        class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700"
-                                        title="El plan de estudio está dado de baja (inactivo)"
-                                    >Dado de baja</span>
                                 </span>
-                                <button aria-label="Desvincular" type="button" class="border p-1.5 rounded-md text-slate-500 hover:text-red-600 hover:bg-red-50 transition cursor-pointer" title="Desvincular"
-                                    @click="confirmUnlink(offer, sp)">
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" /></svg>
-                                </button>
+                                <StudyPlanStatusBadge :status="(sp.studyPlan as any)?.status" />
                             </li>
                         </ul>
 
-                        <button
-                            v-if="!allLinked(offer)"
-                            class="flex items-center gap-1 px-3 py-1.5 text-xs rounded-lg bg-blue-600 text-white hover:bg-blue-700"
-                            @click="openLink(offer)"
-                        >
-                            <PlusIcon class="w-3 h-3" />
-                            VINCULAR PLAN
-                        </button>
-                        <p v-else class="text-xs text-slate-400 italic">Todos los planes de esta carrera están vinculados.</p>
+                        <p class="flex items-center gap-1.5 text-[11px] text-slate-400 italic">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-3.5 h-3.5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                            </svg>
+                            La vinculación es automática: la oferta toma el plan ACTIVO de la carrera y conserva los planes POR DEPRECAR para los alumnos actuales.
+                        </p>
                     </template>
                 </div>
             </div>
         </div>
-
-        <!-- Modal: vincular plan a la oferta -->
-        <BaseModal v-model="linkModalOpen" title="Vincular plan de estudio" size="md" persistent>
-            <div class="space-y-4">
-                <div v-if="linkOffer" class="bg-slate-50 border rounded-lg p-3 text-sm">
-                    <p class="font-semibold text-slate-700">
-                        {{ linkOffer.career?.name ?? `Carrera #${linkOffer.careerId}` }}
-                    </p>
-                    <p class="text-slate-500 text-xs mt-0.5">
-                        {{ linkOffer.modality?.modalityType?.name ?? '-' }} ·
-                        {{ linkOffer.modality?.campus?.name ?? '-' }}
-                    </p>
-                </div>
-
-                <label class="block">
-                    <span class="text-[10px] font-black uppercase tracking-wider text-slate-400">Plan de estudio</span>
-                    <select
-                        v-model="linkStudyPlanId"
-                        :disabled="loadingAvailable"
-                        class="mt-1 w-full border-2 rounded-lg px-3 py-2 text-sm border-slate-200 focus:border-blue-500 outline-none disabled:opacity-60"
-                    >
-                        <option :value="null">{{ loadingAvailable ? 'Cargando planes...' : 'Selecciona un plan' }}</option>
-                        <option v-for="p in availablePlans" :key="p.id" :value="p.id">{{ p.label }}</option>
-                    </select>
-                </label>
-
-                <p v-if="!loadingAvailable && availablePlans.length === 0" class="text-xs text-slate-400 italic">
-                    No hay planes disponibles para vincular.
-                </p>
-
-                <p v-if="linkError" class="text-sm text-red-600">{{ linkError }}</p>
-            </div>
-
-            <template #footer>
-                <button type="button" class="px-4 py-2 text-sm border rounded-lg hover:bg-slate-50" @click="linkModalOpen = false">
-                    CANCELAR
-                </button>
-                <button
-                    type="button"
-                    class="px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-                    :disabled="!linkStudyPlanId || linkSubmitting"
-                    @click="submitLink"
-                >
-                    {{ linkSubmitting ? 'VINCULANDO...' : 'VINCULAR' }}
-                </button>
-            </template>
-        </BaseModal>
     </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { PlusIcon } from '@heroicons/vue/24/outline'
 import { api } from '@/shared/services/api'
 import { API } from '@/shared/api'
 import { useToast } from '@/app/composables/useToast'
-import { useConfirm } from '@/app/composables/useConfirm'
-import BaseModal from '@/app/components/ui/modal/BaseModal.vue'
+import StudyPlanStatusBadge from '@/modules/superadmin/components/StudyPlanStatusBadge.vue'
 import type { AcademicOfferType } from '@/modules/school-services/types/academic-offer.type'
 import type { AcademicOfferStudyPlanType } from '@/modules/school-services/types/academic-offer-study-plan.type'
 
 const toast = useToast()
-const { confirm } = useConfirm()
 const loading = ref(true)
 const offers = ref<AcademicOfferType[]>([])
 const expanded = ref<Set<number>>(new Set())
 const loadingPlans = ref<Set<number>>(new Set())
 const studyPlansMap = reactive<Record<number, AcademicOfferStudyPlanType[]>>({})
-const totalAvailableMap = reactive<Record<number, number>>({})
 
 /* ---------- Filtros ---------- */
 interface Catalog { id: number; name: string }
@@ -297,26 +235,16 @@ async function loadCatalogs() {
     }
 }
 
-async function fetchStudyPlans(offerId: number, careerId: number) {
+async function fetchStudyPlans(offerId: number) {
     loadingPlans.value.add(offerId)
     try {
-        const [linkedRes, availableRes] = await Promise.all([
-            api.get(API.SCHOOL_SERVICES_API.academicOffers.studyPlans(offerId)),
-            api.get(API.SUPERADMIN_API.studyPlans.list, { params: { per_page: 1, search: { career_id: careerId } } }),
-        ])
-        studyPlansMap[offerId] = linkedRes.data.items ?? linkedRes.data
-        totalAvailableMap[offerId] = availableRes.data.total ?? 0
+        const { data } = await api.get(API.SCHOOL_SERVICES_API.academicOffers.studyPlans(offerId))
+        studyPlansMap[offerId] = data.items ?? data
     } catch {
         toast.error('No se pudieron cargar los planes de la oferta.')
     } finally {
         loadingPlans.value.delete(offerId)
     }
-}
-
-function allLinked(offer: AcademicOfferType): boolean {
-    const linked = (studyPlansMap[offer.id] ?? []).length
-    const total = totalAvailableMap[offer.id] ?? 0
-    return total > 0 && linked >= total
 }
 
 async function toggle(offer: AcademicOfferType) {
@@ -325,85 +253,8 @@ async function toggle(offer: AcademicOfferType) {
     } else {
         expanded.value.add(offer.id)
         if (!studyPlansMap[offer.id]) {
-            await fetchStudyPlans(offer.id, offer.careerId)
+            await fetchStudyPlans(offer.id)
         }
-    }
-}
-
-/* ---------- Vincular plan (modal inline) ---------- */
-interface AvailablePlan { id: number; label: string; isActive: boolean }
-const linkModalOpen = ref(false)
-const linkOffer = ref<AcademicOfferType | null>(null)
-const linkStudyPlanId = ref<number | null>(null)
-const availablePlans = ref<AvailablePlan[]>([])
-const loadingAvailable = ref(false)
-const linkSubmitting = ref(false)
-const linkError = ref<string | null>(null)
-
-async function openLink(offer: AcademicOfferType) {
-    linkOffer.value = offer
-    linkStudyPlanId.value = null
-    linkError.value = null
-    availablePlans.value = []
-    linkModalOpen.value = true
-    loadingAvailable.value = true
-    try {
-        const { data } = await api.get(API.SUPERADMIN_API.studyPlans.list, {
-            params: { per_page: 500, search: { career_id: offer.careerId } },
-        })
-        const raw = (data.items ?? data.data ?? data ?? []) as any[]
-        // Excluir los planes ya vinculados a esta oferta y los dados de baja
-        // (is_active=false): no deben ofrecerse para vincular a una oferta nueva.
-        const linkedIds = new Set((studyPlansMap[offer.id] ?? []).map(sp => sp.studyPlanId))
-        availablePlans.value = raw
-            .filter(p => p.isActive !== false)
-            .filter(p => !linkedIds.has(p.id))
-            .map(p => ({ id: p.id, label: p.officialCode ?? p.name ?? `Plan #${p.id}`, isActive: p.isActive !== false }))
-    } catch {
-        linkError.value = 'No se pudieron cargar los planes disponibles.'
-    } finally {
-        loadingAvailable.value = false
-    }
-}
-
-async function submitLink() {
-    if (!linkStudyPlanId.value || !linkOffer.value) return
-    const offer = linkOffer.value
-    linkError.value = null
-    linkSubmitting.value = true
-    try {
-        await api.post(
-            API.SCHOOL_SERVICES_API.academicOffers.linkStudyPlan(offer.id),
-            { study_plan_id: linkStudyPlanId.value }
-        )
-        toast.success('Plan vinculado.')
-        linkModalOpen.value = false
-        await fetchStudyPlans(offer.id, offer.careerId)
-    } catch (e: any) {
-        const data = e?.response?.data
-        linkError.value = data?.errors?.study_plan_id?.[0] ?? data?.message ?? 'Error al vincular el plan de estudio.'
-        toast.error(linkError.value as string)
-    } finally {
-        linkSubmitting.value = false
-    }
-}
-
-/* ---------- Desvincular plan (confirmación inline) ---------- */
-async function confirmUnlink(offer: AcademicOfferType, sp: AcademicOfferStudyPlanType) {
-    const planName = sp.studyPlan?.name ?? `Plan #${sp.studyPlanId}`
-    const ok = await confirm({
-        title: 'Desvincular plan de estudio',
-        message: `¿Desvincular el plan "${planName}" de esta oferta? Esta acción no se puede deshacer.`,
-        variant: 'danger',
-        confirmText: 'Desvincular',
-    })
-    if (!ok) return
-    try {
-        await api.delete(API.SCHOOL_SERVICES_API.academicOffers.unlinkStudyPlan(offer.id, sp.id))
-        toast.success('Plan desvinculado.')
-        await fetchStudyPlans(offer.id, offer.careerId)
-    } catch (e: any) {
-        toast.error(e?.response?.data?.message ?? 'Error al desvincular el plan.')
     }
 }
 

@@ -34,34 +34,22 @@
                 {{ periodTypeLabel(row.periodType) }}
             </template>
 
-            <!-- Estado aprobación -->
-            <template #cell-status="{ row }">
-                <ApprovalStatusBadge :status="row.approvalStatus" />
-            </template>
-
-            <!-- Activo -->
-            <template #cell-active="{ row }">
-                <span
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-widest"
-                    :class="row.isActive
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-slate-200 text-slate-500'"
-                >
-                    {{ row.isActive ? 'Activo' : 'Inactivo' }}
-                </span>
+            <!-- Estado (ciclo de vida) -->
+            <template #cell-lifecycle="{ row }">
+                <StudyPlanStatusBadge :status="row.status" />
             </template>
 
             <!-- Opciones -->
             <template #cell-opciones="{ row }">
                 <div class="flex justify-center gap-2">
-                    <button aria-label="Validar"
-                        class="border p-1.5 rounded-md  cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                        title="Validar"
-                        :disabled="!canApprove(row)"
-                        @click="approve(row)"
+                    <button aria-label="Cambiar estado"
+                        class="border p-1.5 rounded-md cursor-pointer hover:bg-slate-50"
+                        title="Cambiar estado"
+                        @click="openStatusModal(row)"
                     >
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M10.125 2.25h-4.5c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125v-9M10.125 2.25h.375a9 9 0 0 1 9 9v.375M10.125 2.25A3.375 3.375 0 0 1 13.5 5.625v1.5c0 .621.504 1.125 1.125 1.125h1.5a3.375 3.375 0 0 1 3.375 3.375M9 15l2.25 2.25L15 12" />
+                        <!-- Heroicon Arrow Path (ciclo de vida) -->
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992V4.356M3.985 19.644v-4.992h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
                         </svg>
                     </button>
 
@@ -124,21 +112,6 @@
                         </svg>
                     </button>
 
-                    <button :aria-label="row.isActive ? 'Desactivar' : 'Activar'"
-                        class="border p-1.5 rounded-md cursor-pointer"
-                        :class="row.isActive
-                            ? 'hover:bg-amber-50 text-amber-700'
-                            : 'hover:bg-emerald-50 text-emerald-700'"
-                        :title="row.isActive ? 'Desactivar' : 'Activar'"
-                        :disabled="togglingId === row.id"
-                        @click="toggleActive(row)"
-                    >
-                        <!-- Heroicon Power -->
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1 0 12.728 0M12 3v9" />
-                        </svg>
-                    </button>
-
                     <button aria-label="Eliminar"
                         class="border p-1.5 rounded-md hover:bg-red-50 cursor-pointer"
                         title="Eliminar"
@@ -164,15 +137,10 @@
             </template>
         </DataTable>
 
-        <ConfirmModal
-            v-model="toggleModalOpen"
-            :title="toggleTarget?.isActive ? 'Desactivar plan de estudio' : 'Activar plan de estudio'"
-            :message="toggleTarget
-                ? (toggleTarget.isActive
-                    ? `El plan «${toggleTarget.officialCode}» ya no aparecerá en los selectores de plan activo. ¿Desactivar?`
-                    : `El plan «${toggleTarget.officialCode}» volverá a aparecer en los selectores. ¿Activar?`)
-                : ''"
-            @confirm="doToggleActive"
+        <StudyPlanStatusModal
+            v-model="statusModalOpen"
+            :plan="statusTarget"
+            @done="fetchData"
         />
     </div>
 </template>
@@ -184,11 +152,8 @@ import DataTable from '@/app/components/ui/datatable/DataTable.vue'
 import { useDataTableFetch } from '@/app/components/ui/datatable/useDataTableFetch'
 import type { DataTableColumn } from '@/app/components/ui/datatable/types'
 import { API } from '@/shared/api'
-import { api } from '@/shared/services/api'
-import { useToast } from '@/app/composables/useToast'
-import ApprovalStatusBadge from '@/app/components/ui/ApprovalStatusBadge.vue'
-import ConfirmModal from '@/app/components/ui/modal/ConfirmModal.vue'
-import { ApprovalStatusEnum } from '@/shared/enums/approval-status.enum.ts'
+import StudyPlanStatusBadge from '@/modules/superadmin/components/StudyPlanStatusBadge.vue'
+import StudyPlanStatusModal from '@/modules/superadmin/components/StudyPlanStatusModal.vue'
 import type { StudyPlanType } from '@/modules/superadmin/types/study-plan.type'
 
 const router = useRouter()
@@ -200,14 +165,12 @@ const columns: DataTableColumn<StudyPlanType>[] = [
     { key: 'periodType', label: 'TIPO DE PERIODO' },
     { key: 'periods', label: 'PERIODOS', field: 'periods' },
     { key: 'startYear', label: 'AÑO INICIO', field:'startYear',  sortable: true },
-    { key: 'status', label: 'APROBACIÓN' },
-    { key: 'active', label: 'ACTIVO' },
+    { key: 'lifecycle', label: 'ESTADO' },
     { key: 'opciones', label: 'OPCIONES' },
 ]
 
-const togglingId       = ref<number | null>(null)
-const toggleModalOpen  = ref(false)
-const toggleTarget     = ref<StudyPlanType | null>(null)
+const statusModalOpen = ref(false)
+const statusTarget    = ref<StudyPlanType | null>(null)
 
 const {
     rows,
@@ -248,9 +211,9 @@ function edit(row: StudyPlanType) {
     router.push({ name: 'superadmin.studyplans.edit', params: { id: row.id } })
 }
 
-function approve(row: StudyPlanType) {
-    console.log("approve", row)
-    router.push({ name: 'superadmin.studyplans.approve', params: { id: row.id } })
+function openStatusModal(row: StudyPlanType) {
+    statusTarget.value    = row
+    statusModalOpen.value = true
 }
 
 function remove(row: StudyPlanType) {
@@ -262,30 +225,4 @@ function openEditorCurriculum(row: StudyPlanType) {
     router.push({ name: 'superadmin.studyplans.editor', params: { id: row.id } })
 }
 
-function canApprove(row: StudyPlanType): boolean {
-    return ![
-        ApprovalStatusEnum.APPROVED,
-        ApprovalStatusEnum.REJECTED,
-    ].includes(row.approvalStatus)
-}
-
-function toggleActive(row: StudyPlanType) {
-    toggleTarget.value    = row
-    toggleModalOpen.value = true
-}
-
-async function doToggleActive() {
-    const row = toggleTarget.value
-    if (!row) return
-    togglingId.value = row.id
-    try {
-        await api.post(API.SUPERADMIN_API.studyPlans.toggleActive(row.id))
-        await fetchData()
-    } catch (e: any) {
-        useToast().error(e?.response?.data?.message ?? 'No se pudo cambiar el estado.')
-    } finally {
-        togglingId.value  = null
-        toggleTarget.value = null
-    }
-}
 </script>

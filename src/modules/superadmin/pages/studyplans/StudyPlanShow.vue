@@ -49,10 +49,7 @@
                         </div>
 
                         <div v-if="loading" class="h-6 w-24 bg-slate-100 animate-pulse rounded-full"></div>
-                        <ApprovalStatusBadge
-                            v-else-if="hasApprovalStatus"
-                            :status="studyPlan.approvalStatus"
-                        />
+                        <StudyPlanStatusBadge v-else-if="studyPlan.status" :status="studyPlan.status" />
                     </div>
                 </section>
 
@@ -129,7 +126,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/shared/services/api'
 import { API } from '@/shared/api'
-import ApprovalStatusBadge from '@/app/components/ui/ApprovalStatusBadge.vue'
+import StudyPlanStatusBadge from '@/modules/superadmin/components/StudyPlanStatusBadge.vue'
 import InfoItem from '@/app/components/ui/InfoItem.vue'
 import { ApprovalStatusEnum } from '@/shared/enums/approval-status.enum'
 import type { StudyPlanType } from '@/modules/superadmin/types/study-plan.type'
@@ -154,10 +151,6 @@ async function fetchData() {
 
 const canEdit = computed(() =>
     studyPlan.value.approvalStatus !== ApprovalStatusEnum.APPROVED
-)
-
-const hasApprovalStatus = computed(() =>
-    typeof studyPlan.value.approvalStatus === 'string'
 )
 
 function periodTypeLabel(value?: string): string {
