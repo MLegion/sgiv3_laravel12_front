@@ -5,13 +5,24 @@
             <!-- Encabezado -->
             <header class="bg-white border-b border-slate-200">
                 <div class="max-w-4xl mx-auto px-6 py-5">
-                    <p class="text-xs font-semibold uppercase tracking-widest text-slate-400">Configuración inicial</p>
-                    <h1 class="text-xl font-bold text-slate-900 mt-1">
-                        Bienvenido{{ collegeName ? ` — ${collegeName}` : '' }}
-                    </h1>
-                    <p class="text-sm text-slate-500 mt-1">
-                        Antes de empezar, completa la información de tu institución. Este paso es obligatorio.
-                    </p>
+                    <div class="flex items-start justify-between gap-4">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-widest text-slate-400">Configuración inicial</p>
+                            <h1 class="text-xl font-bold text-slate-900 mt-1">
+                                Bienvenido{{ collegeName ? ` — ${collegeName}` : '' }}
+                            </h1>
+                            <p class="text-sm text-slate-500 mt-1">
+                                Completa la información de tu institución. Puedes continuar después y retomarlo cuando quieras desde el <strong>Centro de Ayuda</strong>.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            class="shrink-0 text-sm font-medium text-slate-500 hover:text-slate-800 whitespace-nowrap"
+                            @click="router.push('/guidance')"
+                        >
+                            Continuar después →
+                        </button>
+                    </div>
 
                     <!-- Stepper -->
                     <ol class="flex items-center gap-2 mt-5">
@@ -222,6 +233,7 @@ import {
     fetchSetup,
     updateSetupInfo,
     completeSetup,
+    markSetupSeen,
 } from '@/modules/college/services/college-setup.service'
 import {
     fetchAdminBranding,
@@ -309,6 +321,12 @@ function stepCircleClass(n: number): string {
 }
 
 onMounted(async () => {
+    // Marca que el asistente YA se mostró una vez: el guard deja de forzarlo y el
+    // admin puede salir sin terminar (lo relanza desde el Centro de Ayuda). Best-
+    // effort + optimista en el store para no quedar en bucle si el POST falla.
+    auth.markCollegeSetupShown()
+    markSetupSeen().catch(() => {})
+
     try {
         const [setup, brand] = await Promise.all([fetchSetup(), fetchAdminBranding()])
         collegeName.value = setup.college.name
@@ -418,7 +436,8 @@ async function finish() {
     try {
         await completeSetup()
         auth.markCollegeSetupCompleted()
-        router.replace('/')
+        // Encadena al Centro de Ayuda: "capturé el instituto → esto es lo que falta".
+        router.replace('/guidance')
     } catch (e: any) {
         error.value = e?.response?.data?.message ?? 'No se pudo finalizar la configuración.'
         finishing.value = false

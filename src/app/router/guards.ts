@@ -108,9 +108,12 @@ export async function authGuard(
         return next('/admissions/portal/personal')
     }
 
-    // 6. Onboarding del colegio (bloqueante): un COLLEGE_ADMIN cuyo colegio no
-    // tiene su información institucional es forzado al asistente y no puede salir
-    // hasta completarlo. Se ignora en rutas de auth y del portal de aspirantes.
+    // 6. Onboarding del colegio (auto-mostrar UNA vez, NO bloqueante): al
+    // COLLEGE_ADMIN se le lleva al asistente automáticamente la primera vez
+    // (mientras no se haya mostrado), aunque el instalador ya haya capturado
+    // datos. No queda atrapado: la página marca "mostrado" al abrirse, así que
+    // puede salir sin terminar y relanzarlo luego desde el Centro de Ayuda.
+    // Se ignora en rutas de auth y del portal de aspirantes.
     if (
         auth.isAuthenticated &&
         !isAuthRoute &&
@@ -118,11 +121,12 @@ export async function authGuard(
     ) {
         const setup = await auth.loadCollegeSetup()
 
-        if (setup.applies && !setup.completed && to.path !== ONBOARDING_ROUTE) {
+        if (setup.applies && !setup.shown && to.path !== ONBOARDING_ROUTE) {
             return next(ONBOARDING_ROUTE)
         }
-        // Si ya no aplica o ya está completo, nadie se queda atrapado en el asistente.
-        if ((!setup.applies || setup.completed) && to.path === ONBOARDING_ROUTE) {
+        // A quien NO le aplica (no es COLLEGE_ADMIN con colegio) se le bloquea el
+        // asistente. El admin SÍ puede abrirlo on-demand para editar o capturar el CCT.
+        if (!setup.applies && to.path === ONBOARDING_ROUTE) {
             return next('/')
         }
     }

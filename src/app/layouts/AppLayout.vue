@@ -16,6 +16,10 @@
         <!-- Navbar Superior: Ahora incluye el botón de menú móvil -->
         <AppNavbar @toggle-sidebar="layout.toggleMobileSidebar()" />
 
+        <!-- Barra guiada de puesta en marcha (solo COLLEGE_ADMIN, hasta el 100%):
+             acompaña en todas las pantallas y empuja al siguiente paso. -->
+        <SetupGuideBar />
+
         <div class="flex flex-1 overflow-hidden relative">
 
             <!-- Overlay para móvil: Cierra el sidebar al hacer clic fuera -->
@@ -87,6 +91,7 @@ import AppNavbar from '@/app/components/AppNavbar.vue';
 import AppSidebar from '@/app/components/AppSidebar.vue';
 import Breadcrumbs from '@/app/components/Breadcrumbs.vue';
 import ImpersonationBanner from '@/app/components/ImpersonationBanner.vue';
+import SetupGuideBar from '@/modules/college/components/SetupGuideBar.vue';
 import ToastHost from '@/app/components/ui/ToastHost.vue';
 import ConfirmHost from '@/app/components/ui/modal/ConfirmHost.vue';
 import PromptHost from '@/app/components/ui/modal/PromptHost.vue';

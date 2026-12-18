@@ -5,6 +5,17 @@
             subtitle="Pasos y ayuda contextual según tu rol y la etapa del periodo."
         />
 
+        <!-- Progreso global (solo si hay pasos accionables). -->
+        <div v-if="!loading && totalCount > 0" class="rounded-xl border border-slate-200 bg-white p-4">
+            <div class="flex items-center justify-between text-sm">
+                <span class="font-semibold text-slate-700">Avance de configuración</span>
+                <span class="font-bold text-indigo-600">{{ doneTotal }}/{{ totalCount }} ({{ pct }}%)</span>
+            </div>
+            <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div class="h-full rounded-full bg-indigo-500 transition-all" :style="{ width: pct + '%' }"></div>
+            </div>
+        </div>
+
         <div v-if="loading" class="relative min-h-[200px]">
             <LoadingOverlay />
         </div>
@@ -45,7 +56,8 @@
                             <li
                                 v-for="entry in group.entries"
                                 :key="entry.id"
-                                class="flex items-start gap-3 rounded-lg border border-slate-100 p-3 hover:border-slate-200"
+                                class="flex items-start gap-3 rounded-lg border p-3"
+                                :class="entry.id === nextId ? 'border-indigo-300 bg-indigo-50/50' : 'border-slate-100 hover:border-slate-200'"
                             >
                                 <!-- Indicador de estado (solo accionables) -->
                                 <span class="mt-0.5 shrink-0">
@@ -74,6 +86,12 @@
                                                 : 'bg-amber-100 text-amber-700'"
                                         >
                                             {{ entry.state === 'done' ? 'Hecho' : 'Pendiente' }}
+                                        </span>
+                                        <span
+                                            v-if="entry.id === nextId"
+                                            class="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white"
+                                        >
+                                            Siguiente
                                         </span>
                                     </div>
                                     <p class="mt-0.5 text-sm text-slate-500">{{ entry.instructions }}</p>
@@ -116,7 +134,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import {
     ArrowRightIcon,
     ArrowTopRightOnSquareIcon,
@@ -128,7 +146,7 @@ import { useToast } from '@/app/composables/useToast'
 import FormPageHeader from '@/app/components/ui/FormPageHeader.vue'
 import LoadingOverlay from '@/app/components/ui/LoadingOverlay.vue'
 import { fetchGuidance } from '../services/guidance.service'
-import type { GuidanceGroup, GuidanceStage } from '../types/guidance.type'
+import type { GuidanceEntry, GuidanceGroup, GuidanceStage } from '../types/guidance.type'
 
 const toast = useToast()
 const loading = ref(true)
@@ -137,6 +155,16 @@ const stages = ref<GuidanceStage[]>([])
 function doneCount(group: GuidanceGroup): number {
     return group.entries.filter((e) => e.state === 'done').length
 }
+
+/** Todas las entradas accionables (con estado) en orden, para el progreso global. */
+const actionEntries = computed<GuidanceEntry[]>(() =>
+    stages.value.flatMap((s) => s.groups.flatMap((g) => g.entries)).filter((e) => e.state !== null),
+)
+const totalCount = computed(() => actionEntries.value.length)
+const doneTotal = computed(() => actionEntries.value.filter((e) => e.state === 'done').length)
+const pct = computed(() => (totalCount.value > 0 ? Math.round((doneTotal.value / totalCount.value) * 100) : 0))
+/** Id del primer paso pendiente (el "siguiente" a resaltar). */
+const nextId = computed(() => actionEntries.value.find((e) => e.state === 'pending')?.id ?? null)
 
 async function load(): Promise<void> {
     loading.value = true

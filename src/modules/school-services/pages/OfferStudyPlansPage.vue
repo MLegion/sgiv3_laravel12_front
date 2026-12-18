@@ -302,7 +302,7 @@ async function fetchStudyPlans(offerId: number, careerId: number) {
     try {
         const [linkedRes, availableRes] = await Promise.all([
             api.get(API.SCHOOL_SERVICES_API.academicOffers.studyPlans(offerId)),
-            api.get(API.SUPERADMIN_API.studyPlans.list, { params: { per_page: 1, search: { career_id: careerId } } }),
+            api.get(API.SUPERADMIN_API.studyPlans.list, { params: { per_page: 1, for_offer: 1, search: { career_id: careerId } } }),
         ])
         studyPlansMap[offerId] = linkedRes.data.items ?? linkedRes.data
         totalAvailableMap[offerId] = availableRes.data.total ?? 0
@@ -349,7 +349,7 @@ async function openLink(offer: AcademicOfferType) {
     loadingAvailable.value = true
     try {
         const { data } = await api.get(API.SUPERADMIN_API.studyPlans.list, {
-            params: { per_page: 500, search: { career_id: offer.careerId } },
+            params: { per_page: 500, for_offer: 1, search: { career_id: offer.careerId } },
         })
         const raw = (data.items ?? data.data ?? data ?? []) as any[]
         // Excluir los planes ya vinculados a esta oferta y los dados de baja

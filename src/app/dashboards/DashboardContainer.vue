@@ -1,7 +1,13 @@
 <template>
-    <component :is="activeDashboard" v-if="activeDashboard" />
-    <div v-else class="flex justify-center p-10">
-        <span class="i-heroicons-arrow-path animate-spin text-3xl text-slate-400" />
+    <div class="space-y-4">
+        <!-- Tarjeta de puesta en marcha en el Inicio (la barra guiada global, en
+             AppLayout, cubre el resto de pantallas). Solo COLLEGE_ADMIN, hasta 100%. -->
+        <SetupChecklistCard />
+
+        <component :is="activeDashboard" v-if="activeDashboard" />
+        <div v-else class="flex justify-center p-10">
+            <span class="i-heroicons-arrow-path animate-spin text-3xl text-slate-400" />
+        </div>
     </div>
 </template>
 
@@ -10,6 +16,7 @@ import { onMounted, shallowRef, type Component } from 'vue'
 import { useAuthStore } from '@/modules/auth/stores/auth.store'
 import { useMenuStore } from '@/app/stores/menu.store'
 import { resolveDashboard } from '@/app/dashboards/DashboardResolver'
+import SetupChecklistCard from '@/modules/college/components/SetupChecklistCard.vue'
 import type { MenuItem } from '@/shared/types/menu'
 
 const auth = useAuthStore()

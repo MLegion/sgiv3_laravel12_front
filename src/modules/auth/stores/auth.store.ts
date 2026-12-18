@@ -36,7 +36,7 @@ export const useAuthStore = defineStore('auth', {
 
         // Onboarding del colegio (asistente bloqueante de configuración inicial).
         // null = no consultado aún; { applies, completed } tras consultarlo.
-        collegeSetup: null as { applies: boolean; completed: boolean } | null,
+        collegeSetup: null as { applies: boolean; completed: boolean; shown: boolean } | null,
 
         // Segundo factor pendiente: si el login primario devuelve un challenge,
         // se guarda aquí y la UI pide el código TOTP antes de emitir el token.
@@ -282,19 +282,29 @@ export const useAuthStore = defineStore('auth', {
          * Consulta (una sola vez, salvo force) el estado del onboarding del
          * colegio. Ante cualquier fallo no bloquea la navegación.
          */
-        async loadCollegeSetup(force = false): Promise<{ applies: boolean; completed: boolean }> {
+        async loadCollegeSetup(force = false): Promise<{ applies: boolean; completed: boolean; shown: boolean }> {
             if (this.collegeSetup && !force) return this.collegeSetup
             try {
                 this.collegeSetup = await fetchSetupStatus()
             } catch {
-                this.collegeSetup = { applies: false, completed: true }
+                this.collegeSetup = { applies: false, completed: true, shown: true }
             }
             return this.collegeSetup
         },
 
         /** Marca el onboarding como terminado (tras finalizar el asistente). */
         markCollegeSetupCompleted() {
-            this.collegeSetup = { applies: true, completed: true }
+            this.collegeSetup = { applies: true, completed: true, shown: true }
+        },
+
+        /**
+         * Marca en cache que el asistente ya se auto-mostró una vez, para que el
+         * guard no vuelva a forzarlo en esta sesión (el backend lo persiste aparte).
+         */
+        markCollegeSetupShown() {
+            if (this.collegeSetup) {
+                this.collegeSetup = { ...this.collegeSetup, shown: true }
+            }
         },
 
         /**
