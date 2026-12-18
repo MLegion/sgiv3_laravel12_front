@@ -38,9 +38,9 @@ export default {
             create: apiUrl('/school-services/academic-offers'),
             update: (id: string | number) => apiUrl(`/school-services/academic-offers/${id}`),
             delete: (id: string | number) => apiUrl(`/school-services/academic-offers/${id}`),
+            // Solo-lectura: el enlace oferta↔plan se auto-sincroniza por ciclo
+            // de vida del plan (SP-3). No hay link/unlink manual.
             studyPlans:             (id: string | number) => apiUrl(`/school-services/academic-offers/${id}/study-plans`),
-            linkStudyPlan:          (id: string | number) => apiUrl(`/school-services/academic-offers/${id}/study-plans`),
-            unlinkStudyPlan:        (id: string | number, spId: string | number) => apiUrl(`/school-services/academic-offers/${id}/study-plans/${spId}`),
         },
         collegeAcademicPeriods: {
             list:            apiUrl('/school-services/college-academic-periods'),

@@ -27,7 +27,7 @@ const token = ref('')
 
 // Paso 3 — base de datos
 const db = reactive<DbCredentials>({ host: '127.0.0.1', port: '3306', database: '', username: '', password: '' })
-const dbTest = ref<{ ok: boolean; message: string } | null>(null)
+const dbTest = ref<{ ok: boolean; message: string; warnings?: Array<{ key: string; value: string; advice: string }> } | null>(null)
 
 // Paso 4 — preparar (bootstrap)
 const bootstrapDone = ref(false)
