@@ -7,7 +7,7 @@
     >
         <div class="flex items-center justify-between gap-3">
             <div>
-                <h2 id="setup-card-title" class="text-sm font-black uppercase tracking-widest text-slate-600">
+                <h2 id="setup-card-title" class="text-sm font-semibold text-slate-700">
                     Puesta en marcha
                 </h2>
                 <p class="mt-0.5 text-xs text-slate-500">

@@ -5,20 +5,41 @@
             subtitle="Pasos y ayuda contextual según tu rol y la etapa del periodo."
         />
 
-        <!-- Progreso global (solo si hay pasos accionables). -->
-        <div v-if="!loading && totalCount > 0" class="rounded-xl border border-slate-200 bg-white p-4">
-            <div class="flex items-center justify-between text-sm">
-                <span class="font-semibold text-slate-700">Avance de configuración</span>
-                <span class="font-bold text-[var(--app-accent)]">{{ doneTotal }}/{{ totalCount }} ({{ pct }}%)</span>
+        <!-- Héroe "Dónde vas": etapa de arranque + siguiente acción. Misma fuente
+             que la barra/tarjeta del Inicio (checklist del setup), así los números
+             coinciden. Solo COLLEGE_ADMIN; los demás ven únicamente sus etapas. -->
+        <section
+            v-if="!loading && setupApplies"
+            class="rounded-xl border border-[var(--app-accent-border)] bg-[var(--app-accent-soft)] p-5"
+        >
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div class="min-w-0">
+                    <p class="text-xs font-semibold text-[var(--app-accent-hover)]">Puesta en marcha</p>
+                    <h2 class="mt-0.5 text-lg font-bold text-slate-800">
+                        <template v-if="setup!.next">Continúa con: {{ setup!.next.title }}</template>
+                        <template v-else>Configuración casi lista</template>
+                    </h2>
+                    <p class="mt-0.5 text-sm text-slate-600">
+                        {{ setup!.done }} de {{ setup!.total }} pasos completados ({{ setupPct }}%)
+                    </p>
+                </div>
+                <router-link
+                    v-if="setup!.next?.route"
+                    :to="setup!.next.route"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--app-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--app-accent-contrast)] hover:bg-[var(--app-accent-hover)]"
+                >
+                    Continuar
+                    <ArrowRightIcon class="h-4 w-4" />
+                </router-link>
             </div>
             <div
-                class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100"
-                role="progressbar" :aria-valuenow="pct" aria-valuemin="0" aria-valuemax="100"
-                :aria-label="`Avance de configuración: ${pct}%`"
+                class="mt-4 h-2 w-full overflow-hidden rounded-full bg-white/70"
+                role="progressbar" :aria-valuenow="setupPct" aria-valuemin="0" aria-valuemax="100"
+                :aria-label="`Avance de puesta en marcha: ${setupPct}%`"
             >
-                <div class="h-full rounded-full bg-[var(--app-accent)] transition-all" :style="{ width: pct + '%' }"></div>
+                <div class="h-full rounded-full bg-[var(--app-accent)] transition-all" :style="{ width: setupPct + '%' }"></div>
             </div>
-        </div>
+        </section>
 
         <div v-if="loading" class="relative min-h-[200px]">
             <LoadingOverlay />
@@ -36,7 +57,7 @@
                 :class="stage.current ? 'border-[var(--app-accent-border)] ring-1 ring-[var(--app-accent-soft-2)]' : 'border-slate-200'"
             >
                 <header class="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-                    <h2 class="text-sm font-black uppercase tracking-widest text-slate-500">
+                    <h2 class="text-base font-bold text-slate-800">
                         {{ stage.stageLabel }}
                     </h2>
                     <span
@@ -49,9 +70,9 @@
 
                 <div class="space-y-5 p-5">
                     <div v-for="group in stage.groups" :key="group.key">
-                        <p class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">
+                        <p class="mb-2 text-xs font-semibold text-slate-500">
                             {{ group.label }}
-                            <span class="ml-1 font-semibold normal-case text-slate-400">
+                            <span class="ml-1 font-normal text-slate-400">
                                 {{ doneCount(group) }}/{{ group.entries.length }}
                             </span>
                         </p>
@@ -151,6 +172,7 @@ import {
 import { useToast } from '@/app/composables/useToast'
 import FormPageHeader from '@/app/components/ui/FormPageHeader.vue'
 import LoadingOverlay from '@/app/components/ui/LoadingOverlay.vue'
+import { useSetupChecklist } from '@/modules/college/composables/useSetupChecklist'
 import { fetchGuidance } from '../services/guidance.service'
 import type { GuidanceEntry, GuidanceGroup, GuidanceStage } from '../types/guidance.type'
 
@@ -162,15 +184,20 @@ function doneCount(group: GuidanceGroup): number {
     return group.entries.filter((e) => e.state === 'done').length
 }
 
-/** Todas las entradas accionables (con estado) en orden, para el progreso global. */
+/** Entradas accionables (con estado) en orden, para resaltar el "siguiente". */
 const actionEntries = computed<GuidanceEntry[]>(() =>
     stages.value.flatMap((s) => s.groups.flatMap((g) => g.entries)).filter((e) => e.state !== null),
 )
-const totalCount = computed(() => actionEntries.value.length)
-const doneTotal = computed(() => actionEntries.value.filter((e) => e.state === 'done').length)
-const pct = computed(() => (totalCount.value > 0 ? Math.round((doneTotal.value / totalCount.value) * 100) : 0))
-/** Id del primer paso pendiente (el "siguiente" a resaltar). */
+/** Id del primer paso pendiente (el "siguiente" a resaltar en las etapas). */
 const nextId = computed(() => actionEntries.value.find((e) => e.state === 'pending')?.id ?? null)
+
+// Progreso de cabecera = checklist de puesta en marcha (MISMA fuente que la
+// barra superior y la tarjeta del Inicio) para no mostrar números que compitan.
+const { data: setup, load: loadSetup } = useSetupChecklist()
+const setupApplies = computed(() => !!setup.value?.applies && (setup.value?.total ?? 0) > 0)
+const setupPct = computed(() =>
+    setup.value && setup.value.total > 0 ? Math.round((setup.value.done / setup.value.total) * 100) : 0,
+)
 
 async function load(): Promise<void> {
     loading.value = true
@@ -185,5 +212,8 @@ async function load(): Promise<void> {
     }
 }
 
-onMounted(load)
+onMounted(() => {
+    load()
+    loadSetup(true)
+})
 </script>
