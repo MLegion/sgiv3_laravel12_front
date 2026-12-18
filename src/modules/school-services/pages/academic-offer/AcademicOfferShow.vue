@@ -121,7 +121,8 @@ async function fetchStudyPlans() {
     loadingPlans.value = true
     try {
         const { data } = await api.get(API.SCHOOL_SERVICES_API.academicOffers.studyPlans(route.params.id as string))
-        studyPlans.value = data.data ?? data
+        // El endpoint devuelve un resultado paginado { items, total, ... }.
+        studyPlans.value = data.items ?? data.data ?? data
     } catch {
         toast.error('No se pudieron cargar los planes vinculados.')
     } finally { loadingPlans.value = false }
