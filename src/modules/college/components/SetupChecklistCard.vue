@@ -14,12 +14,16 @@
                     Pasos para dejar el sistema listo para operar.
                 </p>
             </div>
-            <span class="shrink-0 text-lg font-bold text-indigo-600">{{ data!.done }}/{{ data!.total }}</span>
+            <span class="shrink-0 text-lg font-bold text-[var(--app-accent)]">{{ data!.done }}/{{ data!.total }}</span>
         </div>
 
         <!-- Barra de progreso -->
-        <div class="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-            <div class="h-full rounded-full bg-indigo-500 transition-all" :style="{ width: pct + '%' }"></div>
+        <div
+            class="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100"
+            role="progressbar" :aria-valuenow="pct" aria-valuemin="0" aria-valuemax="100"
+            :aria-label="`Avance de puesta en marcha: ${pct}%`"
+        >
+            <div class="h-full rounded-full bg-[var(--app-accent)] transition-all" :style="{ width: pct + '%' }"></div>
         </div>
 
         <ul class="mt-4 space-y-1.5">
@@ -27,42 +31,43 @@
                 v-for="step in data!.steps"
                 :key="step.id"
                 class="flex items-center gap-2.5 rounded-lg px-2 py-1.5"
-                :class="step.id === nextId ? 'bg-indigo-50' : ''"
+                :class="step.id === nextId ? 'bg-[var(--app-accent-soft)]' : ''"
             >
                 <CheckCircleIcon v-if="step.state === 'done'" class="h-4 w-4 shrink-0 text-emerald-500" />
-                <span v-else class="h-4 w-4 shrink-0 rounded-full border-2" :class="step.id === nextId ? 'border-indigo-500' : 'border-slate-300'"></span>
+                <ClockIcon v-else class="h-4 w-4 shrink-0" :class="step.id === nextId ? 'text-[var(--app-accent)]' : 'text-amber-400'" />
 
                 <component
                     :is="step.actionRoute ? 'router-link' : 'span'"
                     :to="step.actionRoute || undefined"
                     class="min-w-0 flex-1 truncate text-sm"
+                    :title="step.title"
                     :class="[
                         step.state === 'done' ? 'text-slate-400 line-through' : 'text-slate-700',
-                        step.actionRoute ? 'hover:text-indigo-700' : '',
+                        step.actionRoute ? 'hover:text-[var(--app-accent-hover)]' : '',
                     ]"
                 >
                     {{ step.title }}
                 </component>
 
-                <span v-if="step.id === nextId" class="shrink-0 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                <span v-if="step.id === nextId" class="shrink-0 rounded-full bg-[var(--app-accent)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--app-accent-contrast)]">
                     Siguiente
                 </span>
-                <span v-else-if="step.alert" class="shrink-0" title="Dato pendiente">⚠️</span>
+                <ExclamationTriangleIcon v-else-if="step.alert" class="h-4 w-4 shrink-0 text-amber-500" title="Dato pendiente" />
             </li>
         </ul>
 
         <router-link
             to="/guidance"
-            class="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+            class="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[var(--app-accent)] hover:text-[var(--app-accent-strong)]"
         >
-            Abrir el Centro de Ayuda →
+            Abrir el Centro de Ayuda
         </router-link>
     </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import { CheckCircleIcon } from '@heroicons/vue/24/outline'
+import { CheckCircleIcon, ClockIcon, ExclamationTriangleIcon } from '@heroicons/vue/24/outline'
 import { useSetupChecklist } from '@/modules/college/composables/useSetupChecklist'
 
 const { data, load } = useSetupChecklist()

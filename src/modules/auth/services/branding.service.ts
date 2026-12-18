@@ -224,6 +224,21 @@ function themePresetVars(preset: AppThemePreset, primary: string): Record<string
         '--app-sidebar-active-bg':  primary,
         '--app-sidebar-active-text': '#ffffff',
         '--app-sidebar-width':     '18rem',
+
+        // Escala de ACENTO de contenido, derivada del color del instituto. La
+        // consume la UI de contenido (onboarding/Centro de Ayuda, badges, barras
+        // de progreso) para respetar la marca en vez de hardcodear un color.
+        // Roles ≈ escala 50..900 de un tono.
+        '--app-accent':          primary,                 // 600
+        '--app-accent-hover':    shadeHex(primary, -12),  // 700
+        '--app-accent-strong':   shadeHex(primary, -22),  // 800
+        '--app-accent-ink':      shadeHex(primary, -34),  // 900
+        '--app-accent-muted':    tintHex(primary, 0.35),  // 400 (texto atenuado)
+        '--app-accent-ring':     tintHex(primary, 0.55),  // 300 (ring/borde fuerte)
+        '--app-accent-border':   tintHex(primary, 0.72),  // 200 (borde)
+        '--app-accent-soft-2':   tintHex(primary, 0.86),  // 100 (fondo pill)
+        '--app-accent-soft':     tintHex(primary, 0.93),  // 50  (fondo suave)
+        '--app-accent-contrast': '#ffffff',               // texto sobre el acento
     }
     if (preset === 'dark-sidebar') {
         return { ...light,
@@ -304,6 +319,20 @@ export function readCachedBranding(): CollegeBrandingResolved | null {
     } catch {
         return null
     }
+}
+
+/** Aclara un hex hacia blanco de forma proporcional (ratio 0..1). Produce
+ *  tintes limpios (p.ej. el 50/100 de una escala) sin desaturar de más. */
+function tintHex(hex: string, ratio: number): string {
+    const c = hex.replace('#', '')
+    if (c.length !== 6 && c.length !== 3) return hex
+    const full = c.length === 3 ? c.split('').map(x => x + x).join('') : c
+    const mix = (n: number) => Math.round(n + (255 - n) * Math.max(0, Math.min(1, ratio)))
+    const r = mix(parseInt(full.slice(0, 2), 16))
+    const g = mix(parseInt(full.slice(2, 4), 16))
+    const b = mix(parseInt(full.slice(4, 6), 16))
+    const toHex = (n: number) => n.toString(16).padStart(2, '0')
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`
 }
 
 /** Oscurece o aclara un hex en porcentaje (-100..100). */

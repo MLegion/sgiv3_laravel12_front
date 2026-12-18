@@ -9,10 +9,14 @@
         <div v-if="!loading && totalCount > 0" class="rounded-xl border border-slate-200 bg-white p-4">
             <div class="flex items-center justify-between text-sm">
                 <span class="font-semibold text-slate-700">Avance de configuración</span>
-                <span class="font-bold text-indigo-600">{{ doneTotal }}/{{ totalCount }} ({{ pct }}%)</span>
+                <span class="font-bold text-[var(--app-accent)]">{{ doneTotal }}/{{ totalCount }} ({{ pct }}%)</span>
             </div>
-            <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                <div class="h-full rounded-full bg-indigo-500 transition-all" :style="{ width: pct + '%' }"></div>
+            <div
+                class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100"
+                role="progressbar" :aria-valuenow="pct" aria-valuemin="0" aria-valuemax="100"
+                :aria-label="`Avance de configuración: ${pct}%`"
+            >
+                <div class="h-full rounded-full bg-[var(--app-accent)] transition-all" :style="{ width: pct + '%' }"></div>
             </div>
         </div>
 
@@ -29,7 +33,7 @@
                 v-for="stage in stages"
                 :key="stage.stage"
                 class="rounded-xl border bg-white"
-                :class="stage.current ? 'border-indigo-200 ring-1 ring-indigo-100' : 'border-slate-200'"
+                :class="stage.current ? 'border-[var(--app-accent-border)] ring-1 ring-[var(--app-accent-soft-2)]' : 'border-slate-200'"
             >
                 <header class="flex items-center justify-between border-b border-slate-100 px-5 py-3">
                     <h2 class="text-sm font-black uppercase tracking-widest text-slate-500">
@@ -37,7 +41,7 @@
                     </h2>
                     <span
                         v-if="stage.current"
-                        class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold uppercase text-indigo-700"
+                        class="rounded-full bg-[var(--app-accent-soft-2)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--app-accent-hover)]"
                     >
                         Etapa actual
                     </span>
@@ -57,7 +61,7 @@
                                 v-for="entry in group.entries"
                                 :key="entry.id"
                                 class="flex items-start gap-3 rounded-lg border p-3"
-                                :class="entry.id === nextId ? 'border-indigo-300 bg-indigo-50/50' : 'border-slate-100 hover:border-slate-200'"
+                                :class="entry.id === nextId ? 'border-[var(--app-accent-ring)] bg-[var(--app-accent-soft)]' : 'border-slate-100 hover:border-slate-200'"
                             >
                                 <!-- Indicador de estado (solo accionables) -->
                                 <span class="mt-0.5 shrink-0">
@@ -89,7 +93,7 @@
                                         </span>
                                         <span
                                             v-if="entry.id === nextId"
-                                            class="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white"
+                                            class="rounded-full bg-[var(--app-accent)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--app-accent-contrast)]"
                                         >
                                             Siguiente
                                         </span>
@@ -98,16 +102,17 @@
 
                                     <p
                                         v-if="entry.alert"
-                                        class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800"
+                                        class="mt-2 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800"
                                     >
-                                        ⚠️ {{ entry.alert }}
+                                        <ExclamationTriangleIcon class="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                        <span>{{ entry.alert }}</span>
                                     </p>
 
                                     <div class="mt-2 flex flex-wrap items-center gap-3">
                                         <router-link
                                             v-if="entry.actionRoute"
                                             :to="entry.actionRoute"
-                                            class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                                            class="inline-flex items-center gap-1 text-xs font-semibold text-[var(--app-accent)] hover:text-[var(--app-accent-strong)]"
                                         >
                                             {{ entry.state === 'done' ? 'Revisar' : 'Ir a hacerlo' }}
                                             <ArrowRightIcon class="h-3.5 w-3.5" />
@@ -140,6 +145,7 @@ import {
     ArrowTopRightOnSquareIcon,
     CheckCircleIcon,
     ClockIcon,
+    ExclamationTriangleIcon,
     InformationCircleIcon,
 } from '@heroicons/vue/24/outline'
 import { useToast } from '@/app/composables/useToast'
