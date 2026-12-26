@@ -12,6 +12,30 @@ export interface GuidanceEntry {
     order: number
     /** Aviso ámbar (dato pendiente) aunque el paso esté "done". Null si no aplica. */
     alert: string | null
+    /** Endpoint POST de carga masiva CSV, si el paso lo soporta. Null si no. */
+    importEndpoint: string | null
+    /** Columnas esperadas del CSV (para plantilla de ejemplo + ayuda). */
+    importColumns: GuidanceImportColumn[]
+    /** Paso opcional: no cuenta al progreso ni se resalta como "siguiente". */
+    optional: boolean
+}
+
+/** Columna esperada en el CSV de importación de un paso. */
+export interface GuidanceImportColumn {
+    name: string
+    required: boolean
+    example: string
+    /** Qué clave de negocio poner (para columnas de referencia). Null si no aplica. */
+    hint?: string | null
+}
+
+/** Resultado de una importación masiva (espeja el resumen de los ImportHandler). */
+export interface GuidanceImportResult {
+    total: number
+    applied: boolean
+    created: number
+    updated: number
+    errors: Array<{ row: number; reason: string }>
 }
 
 /** Grupo de ayuda de un módulo/proceso dentro de una etapa. */

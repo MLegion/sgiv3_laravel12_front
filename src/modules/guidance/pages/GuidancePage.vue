@@ -104,6 +104,12 @@
                                     <div class="flex flex-wrap items-center gap-2">
                                         <p class="text-sm font-semibold text-slate-800">{{ entry.title }}</p>
                                         <span
+                                            v-if="entry.optional"
+                                            class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-500"
+                                        >
+                                            Opcional
+                                        </span>
+                                        <span
                                             v-if="entry.state"
                                             class="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
                                             :class="entry.state === 'done'
@@ -148,6 +154,15 @@
                                             Ver manual
                                             <ArrowTopRightOnSquareIcon class="h-3.5 w-3.5" />
                                         </a>
+                                        <button
+                                            v-if="entry.importEndpoint"
+                                            type="button"
+                                            class="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700"
+                                            @click="openImport(entry)"
+                                        >
+                                            <ArrowUpTrayIcon class="h-3.5 w-3.5" />
+                                            Importar CSV
+                                        </button>
                                     </div>
                                 </div>
                             </li>
@@ -156,14 +171,105 @@
                 </div>
             </section>
         </template>
+
+        <!-- Carga masiva por CSV del paso seleccionado -->
+        <BaseModal v-model="importOpen" :title="`Importar: ${importEntry?.title ?? ''}`" size="lg" persistent>
+            <div v-if="importEntry" class="space-y-4 text-sm">
+                <p class="text-slate-600">
+                    Sube un archivo <strong>CSV</strong> con una fila por registro. La primera fila debe ser el
+                    encabezado con los nombres de columna indicados abajo. Reimportar es seguro: los registros que ya
+                    existan no se duplican.
+                </p>
+
+                <div class="rounded-lg border border-slate-200">
+                    <table class="w-full text-left text-xs">
+                        <caption class="sr-only">Columnas esperadas del CSV</caption>
+                        <thead class="bg-slate-50 text-slate-500">
+                            <tr>
+                                <th scope="col" class="px-3 py-2 font-semibold">Columna</th>
+                                <th scope="col" class="px-3 py-2 font-semibold">¿Obligatoria?</th>
+                                <th scope="col" class="px-3 py-2 font-semibold">Ejemplo</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr v-for="c in importEntry.importColumns" :key="c.name">
+                                <td class="px-3 py-1.5 align-top">
+                                    <span class="font-mono text-slate-700">{{ c.name }}</span>
+                                    <span v-if="c.hint" class="mt-0.5 block text-[11px] font-normal text-slate-400">{{ c.hint }}</span>
+                                </td>
+                                <td class="px-3 py-1.5 align-top">
+                                    <span :class="c.required ? 'text-amber-700' : 'text-slate-400'">
+                                        {{ c.required ? 'Sí' : 'Opcional' }}
+                                    </span>
+                                </td>
+                                <td class="px-3 py-1.5 align-top text-slate-500">{{ c.example }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3">
+                    <button
+                        type="button"
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                        @click="downloadTemplate(importEntry)"
+                    >
+                        <ArrowDownTrayIcon class="h-4 w-4" />
+                        Descargar plantilla
+                    </button>
+                    <input
+                        ref="fileInput"
+                        type="file"
+                        accept=".csv,text/csv"
+                        class="block text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-[var(--app-accent-soft)] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[var(--app-accent-hover)]"
+                        @change="onFile"
+                    />
+                </div>
+
+                <!-- Resumen del resultado -->
+                <div v-if="importResult" class="rounded-lg border p-3"
+                    :class="importResult.applied ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'">
+                    <p class="font-semibold"
+                        :class="importResult.applied ? 'text-emerald-800' : 'text-amber-800'">
+                        {{ importResult.created }} creados · {{ importResult.updated }} ya existían ·
+                        {{ importResult.errors.length }} con error (de {{ importResult.total }})
+                    </p>
+                    <ul v-if="importResult.errors.length" class="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-amber-800">
+                        <li v-for="(err, i) in importResult.errors" :key="i">
+                            Fila {{ err.row }}: {{ err.reason }}
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <template #footer>
+                <button
+                    type="button"
+                    class="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+                    @click="closeImport"
+                >
+                    Cerrar
+                </button>
+                <button
+                    type="button"
+                    :disabled="!importFile || importing"
+                    class="inline-flex items-center gap-1.5 rounded-lg bg-[var(--app-accent)] px-4 py-2 text-sm font-semibold text-[var(--app-accent-contrast)] hover:bg-[var(--app-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                    @click="submitImport"
+                >
+                    {{ importing ? 'Importando…' : 'Importar' }}
+                </button>
+            </template>
+        </BaseModal>
     </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
+    ArrowDownTrayIcon,
     ArrowRightIcon,
     ArrowTopRightOnSquareIcon,
+    ArrowUpTrayIcon,
     CheckCircleIcon,
     ClockIcon,
     ExclamationTriangleIcon,
@@ -172,21 +278,92 @@ import {
 import { useToast } from '@/app/composables/useToast'
 import FormPageHeader from '@/app/components/ui/FormPageHeader.vue'
 import LoadingOverlay from '@/app/components/ui/LoadingOverlay.vue'
+import BaseModal from '@/app/components/ui/modal/BaseModal.vue'
 import { useSetupChecklist } from '@/modules/college/composables/useSetupChecklist'
-import { fetchGuidance } from '../services/guidance.service'
-import type { GuidanceEntry, GuidanceGroup, GuidanceStage } from '../types/guidance.type'
+import { fetchGuidance, importStepCsv } from '../services/guidance.service'
+import type { GuidanceEntry, GuidanceGroup, GuidanceImportResult, GuidanceStage } from '../types/guidance.type'
 
 const toast = useToast()
 const loading = ref(true)
 const stages = ref<GuidanceStage[]>([])
 
+// --- Carga masiva por CSV de un paso ---
+const importOpen = ref(false)
+const importEntry = ref<GuidanceEntry | null>(null)
+const importFile = ref<File | null>(null)
+const importing = ref(false)
+const importResult = ref<GuidanceImportResult | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
+
+function openImport(entry: GuidanceEntry): void {
+    importEntry.value = entry
+    importFile.value = null
+    importResult.value = null
+    importOpen.value = true
+}
+
+function closeImport(): void {
+    importOpen.value = false
+}
+
+function onFile(e: Event): void {
+    const input = e.target as HTMLInputElement
+    importFile.value = input.files?.[0] ?? null
+    importResult.value = null
+}
+
+/** Genera y descarga una plantilla CSV (encabezado + una fila de ejemplo). */
+function downloadTemplate(entry: GuidanceEntry): void {
+    const cols = entry.importColumns
+    const header = cols.map((c) => c.name).join(',')
+    const example = cols.map((c) => csvCell(c.example)).join(',')
+    const blob = new Blob([`${header}\n${example}\n`], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `plantilla-${entry.id.replace(/\./g, '-')}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+}
+
+/** Escapa una celda CSV (comillas/comas/saltos). */
+function csvCell(value: string): string {
+    return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+async function submitImport(): Promise<void> {
+    if (!importEntry.value?.importEndpoint || !importFile.value) return
+    importing.value = true
+    importResult.value = null
+    try {
+        importResult.value = await importStepCsv(importEntry.value.importEndpoint, importFile.value)
+        if ((importResult.value.created ?? 0) > 0) {
+            // Refresca estados "hecho/pendiente" de la guía y el checklist de cabecera.
+            await Promise.all([load(), loadSetup(true)])
+            if (fileInput.value) fileInput.value.value = ''
+            importFile.value = null
+        }
+    } catch (e: any) {
+        importResult.value = {
+            total: 0,
+            applied: false,
+            created: 0,
+            updated: 0,
+            errors: [{ row: 0, reason: e?.response?.data?.message ?? 'No se pudo procesar el archivo.' }],
+        }
+    } finally {
+        importing.value = false
+    }
+}
+
 function doneCount(group: GuidanceGroup): number {
     return group.entries.filter((e) => e.state === 'done').length
 }
 
-/** Entradas accionables (con estado) en orden, para resaltar el "siguiente". */
+/** Entradas accionables (con estado) en orden, para resaltar el "siguiente".
+ *  Los pasos opcionales (migración) se excluyen: no son parte del arranque. */
 const actionEntries = computed<GuidanceEntry[]>(() =>
-    stages.value.flatMap((s) => s.groups.flatMap((g) => g.entries)).filter((e) => e.state !== null),
+    stages.value.flatMap((s) => s.groups.flatMap((g) => g.entries)).filter((e) => e.state !== null && !e.optional),
 )
 /** Id del primer paso pendiente (el "siguiente" a resaltar en las etapas). */
 const nextId = computed(() => actionEntries.value.find((e) => e.state === 'pending')?.id ?? null)
