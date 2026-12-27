@@ -18,6 +18,18 @@ export interface GuidanceEntry {
     importColumns: GuidanceImportColumn[]
     /** Paso opcional: no cuenta al progreso ni se resalta como "siguiente". */
     optional: boolean
+    /** Subpasos numerados (mini-guía del paso), con imagen de apoyo opcional. */
+    steps: GuidanceStep[]
+}
+
+/** Un subpaso numerado dentro de una entrada de guía. */
+export interface GuidanceStep {
+    /** Qué hacer en este subpaso. */
+    text: string
+    /** Imagen de apoyo (captura de pantalla). Ruta pública, p.ej. /img/guidance/xxx.png. Null si no hay. */
+    image?: string | null
+    /** Pie de la imagen. Null si no aplica. */
+    caption?: string | null
 }
 
 /** Columna esperada en el CSV de importación de un paso. */
