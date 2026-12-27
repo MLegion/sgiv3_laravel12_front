@@ -127,52 +127,6 @@
                                     </div>
                                     <p class="mt-0.5 text-sm text-slate-500">{{ entry.instructions }}</p>
 
-                                    <!-- Mini-guía: subpasos numerados con imágenes de apoyo -->
-                                    <div v-if="entry.steps?.length" class="mt-2">
-                                        <button
-                                            type="button"
-                                            class="inline-flex items-center gap-1 text-xs font-semibold text-[var(--app-accent)] hover:text-[var(--app-accent-strong)]"
-                                            :aria-expanded="isOpen(entry.id)"
-                                            @click="toggleSteps(entry.id)"
-                                        >
-                                            <ChevronRightIcon
-                                                class="h-3.5 w-3.5 transition-transform"
-                                                :class="{ 'rotate-90': isOpen(entry.id) }"
-                                            />
-                                            {{ isOpen(entry.id) ? 'Ocultar pasos' : `Ver pasos con imágenes (${entry.steps.length})` }}
-                                        </button>
-
-                                        <ol v-show="isOpen(entry.id)" class="mt-3 space-y-3 border-l-2 border-[var(--app-accent-soft-2)] pl-3">
-                                            <li
-                                                v-for="(s, i) in entry.steps"
-                                                :key="i"
-                                                class="flex items-start gap-2.5"
-                                            >
-                                                <span
-                                                    class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--app-accent-soft-2)] text-[11px] font-bold text-[var(--app-accent-hover)]"
-                                                    aria-hidden="true"
-                                                >
-                                                    {{ i + 1 }}
-                                                </span>
-                                                <div class="min-w-0 flex-1">
-                                                    <p class="text-sm text-slate-700">{{ s.text }}</p>
-                                                    <figure v-if="s.image" class="mt-2">
-                                                        <img
-                                                            :src="s.image"
-                                                            :alt="s.caption || `Paso ${i + 1}: ${s.text}`"
-                                                            loading="lazy"
-                                                            class="max-w-full rounded-lg border border-slate-200 shadow-sm"
-                                                            @error="onImgError"
-                                                        />
-                                                        <figcaption v-if="s.caption" class="mt-1 text-xs text-slate-400">
-                                                            {{ s.caption }}
-                                                        </figcaption>
-                                                    </figure>
-                                                </div>
-                                            </li>
-                                        </ol>
-                                    </div>
-
                                     <p
                                         v-if="entry.alert"
                                         class="mt-2 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800"
@@ -181,11 +135,22 @@
                                         <span>{{ entry.alert }}</span>
                                     </p>
 
-                                    <div class="mt-2 flex flex-wrap items-center gap-3">
+                                    <!-- Acciones de la fila: compactas. Los pasos viven en su propio
+                                         panel (drawer), no inline, para no saturar la lista. -->
+                                    <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                                        <button
+                                            v-if="entry.steps?.length"
+                                            type="button"
+                                            class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--app-accent)] hover:text-[var(--app-accent-strong)]"
+                                            @click="openDetail(entry)"
+                                        >
+                                            <BookOpenIcon class="h-4 w-4" />
+                                            Ver guía paso a paso
+                                        </button>
                                         <router-link
                                             v-if="entry.actionRoute"
                                             :to="entry.actionRoute"
-                                            class="inline-flex items-center gap-1 text-xs font-semibold text-[var(--app-accent)] hover:text-[var(--app-accent-strong)]"
+                                            class="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-700"
                                         >
                                             {{ entry.state === 'done' ? 'Revisar' : 'Ir a hacerlo' }}
                                             <ArrowRightIcon class="h-3.5 w-3.5" />
@@ -306,6 +271,87 @@
                 </button>
             </template>
         </BaseModal>
+
+        <!-- Espacio dedicado para los pasos de UNA entrada: panel lateral.
+             Mantiene la lista limpia (los pasos no se mezclan con otras opciones). -->
+        <BaseDrawer
+            v-model="detailOpen"
+            :title="detailEntry?.title"
+            :subtitle="detailEntry ? `${detailEntry.stageLabel} · Guía paso a paso` : undefined"
+            size="2xl"
+        >
+            <div v-if="detailEntry" class="space-y-6">
+                <p class="text-sm text-slate-600">{{ detailEntry.instructions }}</p>
+
+                <p
+                    v-if="detailEntry.alert"
+                    class="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+                >
+                    <ExclamationTriangleIcon class="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{{ detailEntry.alert }}</span>
+                </p>
+
+                <ol class="space-y-7">
+                    <li
+                        v-for="(s, i) in detailEntry.steps"
+                        :key="i"
+                        class="relative flex gap-4"
+                    >
+                        <!-- Secuencia numerada (los pasos SON una secuencia) -->
+                        <div class="flex flex-col items-center">
+                            <span
+                                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--app-accent)] text-sm font-bold text-[var(--app-accent-contrast)]"
+                                aria-hidden="true"
+                            >
+                                {{ i + 1 }}
+                            </span>
+                            <span
+                                v-if="i < detailEntry.steps.length - 1"
+                                class="mt-1 w-px flex-1 bg-[var(--app-accent-soft-2)]"
+                                aria-hidden="true"
+                            ></span>
+                        </div>
+                        <div class="min-w-0 flex-1 pb-1">
+                            <p class="text-sm leading-relaxed text-slate-700">{{ s.text }}</p>
+                            <figure v-if="s.image" class="mt-3">
+                                <img
+                                    :src="s.image"
+                                    :alt="s.caption || `Paso ${i + 1}: ${s.text}`"
+                                    loading="lazy"
+                                    class="w-full rounded-lg border border-slate-200 shadow-sm"
+                                    @error="onImgError"
+                                />
+                                <figcaption v-if="s.caption" class="mt-1.5 text-xs text-slate-400">
+                                    {{ s.caption }}
+                                </figcaption>
+                            </figure>
+                        </div>
+                    </li>
+                </ol>
+            </div>
+
+            <template #footer>
+                <router-link
+                    v-if="detailEntry?.actionRoute"
+                    :to="detailEntry.actionRoute"
+                    class="inline-flex items-center gap-1.5 rounded-lg bg-[var(--app-accent)] px-4 py-2 text-sm font-semibold text-[var(--app-accent-contrast)] hover:bg-[var(--app-accent-hover)]"
+                    @click="detailOpen = false"
+                >
+                    {{ detailEntry.state === 'done' ? 'Revisar en el sistema' : 'Ir a hacerlo' }}
+                    <ArrowRightIcon class="h-4 w-4" />
+                </router-link>
+                <a
+                    v-if="detailEntry?.docUrl"
+                    :href="detailEntry.docUrl"
+                    target="_blank"
+                    rel="noopener"
+                    class="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                    Ver manual
+                    <ArrowTopRightOnSquareIcon class="h-4 w-4" />
+                </a>
+            </template>
+        </BaseDrawer>
     </div>
 </template>
 
@@ -316,8 +362,8 @@ import {
     ArrowRightIcon,
     ArrowTopRightOnSquareIcon,
     ArrowUpTrayIcon,
+    BookOpenIcon,
     CheckCircleIcon,
-    ChevronRightIcon,
     ClockIcon,
     ExclamationTriangleIcon,
     InformationCircleIcon,
@@ -326,6 +372,7 @@ import { useToast } from '@/app/composables/useToast'
 import FormPageHeader from '@/app/components/ui/FormPageHeader.vue'
 import LoadingOverlay from '@/app/components/ui/LoadingOverlay.vue'
 import BaseModal from '@/app/components/ui/modal/BaseModal.vue'
+import BaseDrawer from '@/app/components/ui/modal/BaseDrawer.vue'
 import { useSetupChecklist } from '@/modules/college/composables/useSetupChecklist'
 import { fetchGuidance, importStepCsv } from '../services/guidance.service'
 import type { GuidanceEntry, GuidanceGroup, GuidanceImportResult, GuidanceStage } from '../types/guidance.type'
@@ -334,15 +381,12 @@ const toast = useToast()
 const loading = ref(true)
 const stages = ref<GuidanceStage[]>([])
 
-// --- Mini-guía: expandir/colapsar subpasos por entrada ---
-const openSteps = ref<Set<string>>(new Set())
-function isOpen(id: string): boolean {
-    return openSteps.value.has(id)
-}
-function toggleSteps(id: string): void {
-    const next = new Set(openSteps.value)
-    next.has(id) ? next.delete(id) : next.add(id)
-    openSteps.value = next
+// --- Guía paso a paso en su panel dedicado (drawer) ---
+const detailOpen = ref(false)
+const detailEntry = ref<GuidanceEntry | null>(null)
+function openDetail(entry: GuidanceEntry): void {
+    detailEntry.value = entry
+    detailOpen.value = true
 }
 /** Oculta la imagen (y su pie) si la captura aún no existe, sin romper el layout. */
 function onImgError(e: Event): void {
