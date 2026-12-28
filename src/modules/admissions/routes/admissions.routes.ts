@@ -19,6 +19,14 @@ export default [
         meta: { title: 'Mi Expediente' },
     },
 
+    // Panel de Admisión (cockpit del proceso)
+    {
+        path: 'admissions/dashboard',
+        name: 'admissions.dashboard',
+        component: () => import('@/modules/admissions/pages/AdmissionDashboardPage.vue'),
+        meta: { title: 'Panel de Admisión' },
+    },
+
     // Admission Config
     {
         path: 'admissions/config',
