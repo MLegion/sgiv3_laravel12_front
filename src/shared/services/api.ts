@@ -109,8 +109,11 @@ api.interceptors.response.use(
 
         // Solo 401, sin recursión, y no sobre logout/stop ni /auth/me (este último lo
         // maneja hydrate() para decidir "no autenticado" sin redirigir/colgar aquí).
+        // Tampoco sobre los probes OPCIONALES de integración de examen en línea
+        // (sync-status/sync): un 401 ahí degrada la función (oculta el botón), NO
+        // debe desloguear al encargado que abre "Cargar Resultados".
         if (status !== 401 || handling401) throw err
-        if (/\/(logout|impersonate\/stop|auth\/me)(\?|$)/.test(url)) throw err
+        if (/\/(logout|impersonate\/stop|auth\/me|admissions\/exam-online\/sync(-status)?)(\?|$)/.test(url)) throw err
 
         handling401 = true
         purgeLocalAuthCache()
