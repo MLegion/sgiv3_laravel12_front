@@ -53,6 +53,14 @@ export default [
         meta: { title: 'Cierre de carga del periodo' },
     },
 
+    // Panel de Inscripción (cockpit del nuevo ingreso)
+    {
+        path: 'school-services/enrollment-dashboard',
+        name: 'school-services.enrollment-dashboard',
+        component: () => import('@/modules/school-services/pages/EnrollmentDashboardPage.vue'),
+        meta: { title: 'Panel de Inscripción' },
+    },
+
     // Admitted Applicants (inscripción)
     {
         path: 'school-services/admitted-applicants',
