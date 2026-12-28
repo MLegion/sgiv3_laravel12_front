@@ -46,22 +46,6 @@
             </div>
         </div>
 
-        <!-- Puente a Servicios Escolares -->
-        <div class="rounded-xl border border-dashed border-blue-300 bg-blue-50/50 p-5">
-            <h3 class="text-[11px] font-bold text-blue-700 uppercase tracking-widest mb-2">⇢ Puente a Servicios Escolares</h3>
-            <div class="flex items-center gap-4 flex-wrap">
-                <p class="text-3xl font-bold text-blue-700 tabular-nums">{{ fmt(porInscribir) }}</p>
-                <div class="flex-1 min-w-[220px]">
-                    <p class="text-sm text-slate-700">aspirantes <strong>admitidos</strong> esperan inscripción de nuevo ingreso.</p>
-                    <p class="text-xs text-slate-500 mt-0.5">Servicios Escolares los inscribe como alumnos (les asigna número de control y grupo).</p>
-                </div>
-                <RouterLink
-                    to="/school-services/enrollment-dashboard"
-                    class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition"
-                >Ir a Inscripción de nuevo ingreso →</RouterLink>
-            </div>
-        </div>
-
         <!-- Cierre -->
         <div class="rounded-xl border border-amber-200 bg-amber-50 p-5 flex items-center gap-4 flex-wrap">
             <div class="flex-1 min-w-[240px]">
@@ -88,7 +72,6 @@ interface Tile { label: string; value: number | null; route: string; cta: string
 const loading     = ref(true)
 const total       = ref<number | null>(null)   // aspirantes registrados
 const listos      = ref<number | null>(null)   // con resultado, sin admitir
-const porInscribir = ref<number | null>(null)  // admitidos, sin inscribir
 const docs        = ref<number | null>(null)   // documentos por validar
 const porCargar   = ref<number | null>(null)   // resultados por evaluar
 const porLiberar  = ref<number | null>(null)   // resultados por liberar
@@ -126,9 +109,8 @@ async function load(): Promise<void> {
     loading.value = true
     try {
         const { data } = await api.get(API.ADMISSIONS_API.statistics.funnel(''))
-        total.value        = data?.total ?? null
-        listos.value       = stageCount(data?.stages ?? [], 'examen')
-        porInscribir.value = stageCount(data?.stages ?? [], 'admitidos')
+        total.value  = data?.total ?? null
+        listos.value = stageCount(data?.stages ?? [], 'examen')
     } catch { /* sin permiso o sin datos: deja '—' */ }
     try {
         const { data } = await api.get(API.ADMISSIONS_API.applicants.docsToReviewCount)
