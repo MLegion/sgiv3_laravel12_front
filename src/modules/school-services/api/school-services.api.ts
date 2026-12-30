@@ -87,6 +87,8 @@ export default {
             pendingStudents:  apiUrl('/school-services/student-groups/pending-students'),
             cohortGroups:     apiUrl('/school-services/student-groups/cohort-groups'),
             studentsInGroup:  (groupId: string | number) => apiUrl(`/school-services/student-groups/${groupId}/students`),
+            studentsByEnrollment: (groupId: string | number, collegeAcademicPeriodId: string | number) =>
+                apiUrl(`/school-services/student-groups/${groupId}/students-by-enrollment?college_academic_period_id=${collegeAcademicPeriodId}`),
             assign:           apiUrl('/school-services/student-groups/assign'),
             bulkAssign:       apiUrl('/school-services/student-groups/bulk-assign'),
             remove:           apiUrl('/school-services/student-groups'),

@@ -77,17 +77,19 @@
                         :class="filters.semester === 1 ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700'">
                         {{ filters.semester === 1 ? '1er semestre · Bloque' : `Semestre ${filters.semester}` }}
                     </span>
-                    <span class="text-xs text-slate-400 ml-auto">{{ roster.length }} alumno(s)</span>
+                    <span class="text-xs text-slate-400 ml-auto">{{ rosterCount }} alumno(s)</span>
                 </div>
 
-                <!-- Aviso para semestres posteriores (roster derivado aún no disponible) -->
-                <div v-if="filters.semester !== 1" class="px-4 py-2 bg-indigo-50/60 border-b border-indigo-100 text-xs text-indigo-700">
-                    En semestres posteriores la pertenencia se deriva de las materias que el alumno cursa (reinscripción). Esta lista muestra las asignaciones de grupo explícitas; el roster derivado por materia llegará en la siguiente entrega.
+                <!-- Aviso para semestres posteriores (pertenencia derivada de materias) -->
+                <div v-if="rosterMode === 'derived'" class="px-4 py-2 bg-indigo-50/60 border-b border-indigo-100 text-xs text-indigo-700">
+                    Pertenencia <strong>derivada</strong>: sale de las materias que el alumno cursa en reinscripción. “Materias aquí” = cuántas de sus materias están en este grupo; un <strong>irregular</strong> tiene materias en varios grupos.
                 </div>
 
                 <div v-if="loadingRoster" class="text-sm text-slate-400 italic p-6">Cargando alumnos…</div>
-                <div v-else-if="!roster.length" class="text-sm text-slate-400 italic p-6">Este grupo no tiene alumnos asignados.</div>
-                <table v-else class="w-full text-sm">
+                <div v-else-if="!rosterCount" class="text-sm text-slate-400 italic p-6">Este grupo no tiene alumnos.</div>
+
+                <!-- Roster de BLOQUE (1er semestre) -->
+                <table v-else-if="rosterMode === 'block'" class="w-full text-sm">
                     <thead class="bg-slate-50 text-xs text-slate-500 uppercase">
                         <tr>
                             <th class="px-4 py-2 text-left">Núm. control</th>
@@ -109,6 +111,33 @@
                                     :disabled="busyStudentId === s.id" @click="openMove(s)">Mover</button>
                                 <button class="ml-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50"
                                     :disabled="busyStudentId === s.id" @click="removeStudent(s)">{{ busyStudentId === s.id ? '…' : 'Sacar' }}</button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- Roster DERIVADO (semestres posteriores) -->
+                <table v-else class="w-full text-sm">
+                    <thead class="bg-slate-50 text-xs text-slate-500 uppercase">
+                        <tr>
+                            <th class="px-4 py-2 text-left">Núm. control</th>
+                            <th class="px-4 py-2 text-left">Alumno</th>
+                            <th class="px-4 py-2 text-left">Materias aquí</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <tr v-for="s in derivedRoster" :key="s.id" class="hover:bg-slate-50" :class="s.irregular ? 'bg-amber-50/40' : ''">
+                            <td class="px-4 py-2 font-mono text-xs text-slate-500">{{ s.num_control || '—' }}</td>
+                            <td class="px-4 py-2 font-medium text-slate-800">
+                                {{ s.full_name }}
+                                <span v-if="s.irregular" class="ml-1 text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">Irregular</span>
+                            </td>
+                            <td class="px-4 py-2">
+                                <span class="text-xs font-semibold px-2 py-0.5 rounded-full"
+                                    :class="s.irregular ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'">
+                                    {{ s.here_count }} / {{ s.total_count }}
+                                </span>
+                                <span v-if="s.irregular" class="ml-1 text-[11px] text-slate-400">({{ s.total_count - s.here_count }} en otro grupo)</span>
                             </td>
                         </tr>
                     </tbody>
@@ -156,6 +185,8 @@ import { useToast } from '@/app/composables/useToast'
 
 interface CohortGroup { id: number; name: string; capacity: number; occupancy: number; available: number; shift: string; semester: number; is_full: boolean }
 interface RosterStudent { id: number; num_control: string | null; full_name: string; source: string }
+interface DerivedSubject { enrollment_id: number; teacher_assignment_id: number; subject_name: string }
+interface DerivedStudent { id: number; num_control: string | null; full_name: string; here_count: number; total_count: number; irregular: boolean; subjects: DerivedSubject[] }
 
 const periods    = ref<any[]>([])
 const studyPlans = ref<any[]>([])
@@ -172,8 +203,11 @@ const groups  = ref<CohortGroup[]>([])
 const selectedGroup = ref<CohortGroup | null>(null)
 
 const roster        = ref<RosterStudent[]>([])
+const derivedRoster = ref<DerivedStudent[]>([])
+const rosterMode    = ref<'block' | 'derived'>('block')
 const loadingRoster = ref(false)
 const busyStudentId = ref<number | null>(null)
+const rosterCount   = computed(() => rosterMode.value === 'block' ? roster.value.length : derivedRoster.value.length)
 
 // Mover
 const moveOpen    = ref(false)
@@ -233,9 +267,19 @@ async function selectGroup(g: CohortGroup): Promise<void> {
 async function loadRoster(groupId: number): Promise<void> {
     loadingRoster.value = true
     roster.value = []
+    derivedRoster.value = []
+    // 1er semestre = pertenencia explícita (bloque). Posteriores = derivada de materias.
+    rosterMode.value = filters.semester === 1 ? 'block' : 'derived'
     try {
-        const { data } = await api.get(API.SCHOOL_SERVICES_API.studentGroups.studentsInGroup(groupId))
-        roster.value = data.items ?? []
+        if (rosterMode.value === 'block') {
+            const { data } = await api.get(API.SCHOOL_SERVICES_API.studentGroups.studentsInGroup(groupId))
+            roster.value = data.items ?? []
+        } else {
+            const { data } = await api.get(
+                API.SCHOOL_SERVICES_API.studentGroups.studentsByEnrollment(groupId, filters.collegeAcademicPeriodId!),
+            )
+            derivedRoster.value = data.items ?? []
+        }
     } finally {
         loadingRoster.value = false
     }
