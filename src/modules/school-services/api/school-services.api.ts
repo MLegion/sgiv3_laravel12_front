@@ -90,6 +90,8 @@ export default {
             studentsByEnrollment: (groupId: string | number, collegeAcademicPeriodId: string | number) =>
                 apiUrl(`/school-services/student-groups/${groupId}/students-by-enrollment?college_academic_period_id=${collegeAcademicPeriodId}`),
             assign:           apiUrl('/school-services/student-groups/assign'),
+            reassignGroup:    apiUrl('/school-services/student-groups/reassign-group'),
+            reassignSubject:  apiUrl('/school-services/student-groups/reassign-subject'),
             bulkAssign:       apiUrl('/school-services/student-groups/bulk-assign'),
             remove:           apiUrl('/school-services/student-groups'),
             enrollToCoursesPreview: (groupId: string | number) => apiUrl(`/school-services/student-groups/${groupId}/enroll-to-courses/preview`),

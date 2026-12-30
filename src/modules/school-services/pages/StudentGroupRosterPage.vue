@@ -123,6 +123,7 @@
                             <th class="px-4 py-2 text-left">Núm. control</th>
                             <th class="px-4 py-2 text-left">Alumno</th>
                             <th class="px-4 py-2 text-left">Materias aquí</th>
+                            <th class="px-4 py-2 text-right">Acciones</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -139,6 +140,12 @@
                                 </span>
                                 <span v-if="s.irregular" class="ml-1 text-[11px] text-slate-400">({{ s.total_count - s.here_count }} en otro grupo)</span>
                             </td>
+                            <td class="px-4 py-2 text-right whitespace-nowrap">
+                                <button class="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+                                    @click="openMoveDerived(s)">Mover en bloque</button>
+                                <button class="ml-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                                    @click="openDetail(s)">Por detalle</button>
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -147,9 +154,12 @@
 
         <!-- Modal Mover (bloque): elegir grupo destino -->
         <BaseModal v-model="moveOpen" title="Mover alumno a otro grupo">
-            <div v-if="moveStudent" class="space-y-4">
+            <div v-if="moveName" class="space-y-4">
                 <p class="text-sm text-slate-600">
-                    Mover a <strong>{{ moveStudent.full_name }}</strong> del grupo <strong>{{ selectedGroup?.name }}</strong> a:
+                    Mover a <strong>{{ moveName }}</strong> del grupo <strong>{{ selectedGroup?.name }}</strong> a:
+                </p>
+                <p v-if="moveMode === 'derived'" class="text-xs text-indigo-700 bg-indigo-50 rounded-lg px-3 py-2">
+                    En bloque: se reubican <strong>todas</strong> las materias que este alumno cursa en {{ selectedGroup?.name }} hacia el grupo destino (las que el destino imparta).
                 </p>
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     <button v-for="g in moveTargets" :key="g.id" type="button"
@@ -170,6 +180,36 @@
                 <button class="px-4 py-2 text-sm rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50" @click="moveOpen = false">Cancelar</button>
                 <button class="px-4 py-2 text-sm rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-700 disabled:opacity-50"
                     :disabled="!moveTarget || moving" @click="confirmMove">{{ moving ? 'Moviendo…' : 'Confirmar movimiento' }}</button>
+            </template>
+        </BaseModal>
+
+        <!-- Modal Mover por detalle (materia por materia) -->
+        <BaseModal v-model="detailOpen" title="Mover por detalle (materia por materia)">
+            <div v-if="detailStudent" class="space-y-3">
+                <p class="text-sm text-slate-600">
+                    Reubica materia por materia de <strong>{{ detailStudent.full_name }}</strong>. Lo que dejes en “Mantener” no cambia.
+                </p>
+                <table class="w-full text-sm">
+                    <thead class="text-xs text-slate-500 uppercase">
+                        <tr><th class="py-1.5 text-left">Materia</th><th class="py-1.5 text-left">Acción</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <tr v-for="sub in detailStudent.subjects" :key="sub.enrollment_id">
+                            <td class="py-2 pr-2 font-medium text-slate-700">{{ sub.subject_name }}</td>
+                            <td class="py-2">
+                                <select v-model="detailChoices[sub.enrollment_id]" class="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm">
+                                    <option :value="null">Mantener en {{ selectedGroup?.name }}</option>
+                                    <option v-for="g in moveTargets" :key="g.id" :value="g.id" :disabled="g.is_full">Mover a {{ g.name }}{{ g.is_full ? ' (lleno)' : '' }}</option>
+                                </select>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <template #footer>
+                <button class="px-4 py-2 text-sm rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50" @click="detailOpen = false">Cancelar</button>
+                <button class="px-4 py-2 text-sm rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-700 disabled:opacity-50"
+                    :disabled="detailBusy || !hasDetailChanges" @click="applyDetail">{{ detailBusy ? 'Aplicando…' : 'Aplicar cambios' }}</button>
             </template>
         </BaseModal>
     </div>
@@ -216,6 +256,16 @@ const moveTarget  = ref<CohortGroup | null>(null)
 const moving      = ref(false)
 const moveError   = ref('')
 const moveTargets = computed(() => groups.value.filter(g => g.id !== selectedGroup.value?.id))
+const moveMode    = ref<'block' | 'derived'>('block')
+const moveDerived = ref<DerivedStudent | null>(null)
+const moveName    = computed(() => moveMode.value === 'block' ? (moveStudent.value?.full_name ?? '') : (moveDerived.value?.full_name ?? ''))
+
+// Mover por detalle (materia por materia) — semestres posteriores
+const detailOpen       = ref(false)
+const detailStudent    = ref<DerivedStudent | null>(null)
+const detailChoices    = ref<Record<number, number | null>>({})
+const detailBusy       = ref(false)
+const hasDetailChanges = computed(() => Object.values(detailChoices.value).some(v => v !== null))
 
 function percent(g: CohortGroup): number { return g.capacity > 0 ? Math.min(100, Math.round((g.occupancy / g.capacity) * 100)) : 0 }
 function barColor(g: CohortGroup): string { return g.is_full ? 'bg-rose-500' : percent(g) >= 85 ? 'bg-amber-500' : 'bg-indigo-500' }
@@ -306,28 +356,80 @@ async function removeStudent(s: RosterStudent): Promise<void> {
 }
 
 function openMove(s: RosterStudent): void {
+    moveMode.value = 'block'
     moveStudent.value = s
     moveTarget.value = null
     moveError.value = ''
     moveOpen.value = true
 }
 
+function openMoveDerived(s: DerivedStudent): void {
+    moveMode.value = 'derived'
+    moveDerived.value = s
+    moveTarget.value = null
+    moveError.value = ''
+    moveOpen.value = true
+}
+
 async function confirmMove(): Promise<void> {
-    if (!moveStudent.value || !moveTarget.value || !selectedGroup.value) return
+    if (!moveTarget.value || !selectedGroup.value) return
     moving.value = true
     moveError.value = ''
-    const s = moveStudent.value, from = selectedGroup.value, to = moveTarget.value
+    const from = selectedGroup.value, to = moveTarget.value
     try {
-        // Asignar PRIMERO al destino (valida cupo/modalidad); si pasa, sacar del origen.
-        await api.post(API.SCHOOL_SERVICES_API.studentGroups.assign, { student_id: s.id, group_id: to.id, source: s.source || 'INSCRIPCION' })
-        await api.delete(API.SCHOOL_SERVICES_API.studentGroups.remove, { data: { student_id: s.id, group_id: from.id } })
-        useToast().success(`${s.full_name} movido de ${from.name} a ${to.name}.`)
+        if (moveMode.value === 'block') {
+            const s = moveStudent.value
+            if (!s) return
+            // Asignar PRIMERO al destino (valida cupo/modalidad); si pasa, sacar del origen.
+            await api.post(API.SCHOOL_SERVICES_API.studentGroups.assign, { student_id: s.id, group_id: to.id, source: s.source || 'INSCRIPCION' })
+            await api.delete(API.SCHOOL_SERVICES_API.studentGroups.remove, { data: { student_id: s.id, group_id: from.id } })
+            useToast().success(`${s.full_name} movido de ${from.name} a ${to.name}.`)
+        } else {
+            const s = moveDerived.value
+            if (!s) return
+            const { data } = await api.post(API.SCHOOL_SERVICES_API.studentGroups.reassignGroup, {
+                student_id: s.id, from_group_id: from.id, to_group_id: to.id,
+                college_academic_period_id: filters.collegeAcademicPeriodId,
+            })
+            const moved = data.moved?.length ?? 0, skipped = data.skipped?.length ?? 0
+            if (moved > 0) useToast().success(`${s.full_name}: ${moved} materia(s) movida(s) a ${to.name}${skipped ? `, ${skipped} sin mover` : ''}.`)
+            else useToast().error(`No se movió ninguna materia${skipped ? ` — ${data.skipped[0]?.reason ?? ''}` : ' (sin materias en este grupo).'}`)
+        }
         moveOpen.value = false
         await Promise.all([loadRoster(from.id), loadGroups()])
     } catch (e: any) {
-        moveError.value = e.response?.data?.message || 'No se pudo mover (¿grupo lleno o distinta modalidad?).'
+        moveError.value = e.response?.data?.message || 'No se pudo mover.'
     } finally {
         moving.value = false
     }
+}
+
+function openDetail(s: DerivedStudent): void {
+    detailStudent.value = s
+    const choices: Record<number, number | null> = {}
+    s.subjects.forEach(sub => { choices[sub.enrollment_id] = null })
+    detailChoices.value = choices
+    detailOpen.value = true
+}
+
+async function applyDetail(): Promise<void> {
+    if (!detailStudent.value || !selectedGroup.value) return
+    detailBusy.value = true
+    let moved = 0, skipped = 0, errors = 0
+    for (const sub of detailStudent.value.subjects) {
+        const toGroup = detailChoices.value[sub.enrollment_id]
+        if (!toGroup) continue
+        try {
+            const { data } = await api.post(API.SCHOOL_SERVICES_API.studentGroups.reassignSubject, { enrollment_id: sub.enrollment_id, to_group_id: toGroup })
+            moved += data.moved?.length ?? 0
+            skipped += data.skipped?.length ?? 0
+        } catch { errors++ }
+    }
+    detailBusy.value = false
+    detailOpen.value = false
+    const msg = `${moved} materia(s) movida(s)` + (skipped ? `, ${skipped} sin mover` : '') + (errors ? `, ${errors} error(es)` : '')
+    if (moved > 0) useToast().success(msg)
+    else useToast().error(msg)
+    await Promise.all([loadRoster(selectedGroup.value.id), loadGroups()])
 }
 </script>
