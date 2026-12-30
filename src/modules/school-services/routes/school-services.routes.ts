@@ -182,4 +182,12 @@ export default [
         component: () => import('@/modules/school-services/pages/StudentGroupAssignmentPage.vue'),
         meta: { title: 'Asignación de Nuevo Ingreso' },
     },
+
+    // Alumnos por grupo (roster + mover/sacar)
+    {
+        path: 'school-services/group-roster',
+        name: 'school-services.group-roster',
+        component: () => import('@/modules/school-services/pages/StudentGroupRosterPage.vue'),
+        meta: { title: 'Alumnos por Grupo' },
+    },
 ]
