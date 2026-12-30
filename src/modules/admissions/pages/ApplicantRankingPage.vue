@@ -86,6 +86,7 @@
                 class="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
             />
             <span class="text-sm text-slate-600">Incluir admitidos <span class="text-slate-400">(consulta histórica, solo lectura)</span></span>
+            <span v-if="includeAdmitted" class="ml-1 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">Modo consulta · solo lectura</span>
         </label>
 
         <!-- Sin periodo -->

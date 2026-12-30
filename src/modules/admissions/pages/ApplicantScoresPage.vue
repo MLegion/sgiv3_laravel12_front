@@ -101,8 +101,8 @@
         </div>
         <p v-else-if="syncError" class="text-xs text-red-600">{{ syncError }}</p>
 
-        <!-- Tabs -->
-        <div class="flex gap-1 border-b border-slate-200">
+        <!-- Métodos de carga: CSV es el camino principal; el resto se colapsa -->
+        <div class="flex items-center gap-1 border-b border-slate-200 flex-wrap">
             <button
                 class="tab-btn"
                 :class="tab === 'csv' ? 'tab-active' : 'tab-inactive'"
@@ -113,26 +113,42 @@
                 </svg>
                 Cargar CSV
             </button>
+
+            <!-- Otras formas de cargar (secundario) -->
             <button
-                class="tab-btn"
-                :class="tab === 'manual' ? 'tab-active' : 'tab-inactive'"
-                @click="tab = 'manual'"
+                type="button"
+                class="ml-1 inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800"
+                :aria-expanded="showOtherMethods"
+                @click="toggleOtherMethods"
             >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5 transition-transform" :class="{ 'rotate-180': showOtherMethods }">
+                    <path fill-rule="evenodd" d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
                 </svg>
-                Carga Manual (JSON)
+                Otras formas de cargar
             </button>
-            <button
-                class="tab-btn"
-                :class="tab === 'individual' ? 'tab-active' : 'tab-inactive'"
-                @click="tab = 'individual'"
-            >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-                </svg>
-                Asignar individual
-            </button>
+
+            <template v-if="showOtherMethods">
+                <button
+                    class="tab-btn"
+                    :class="tab === 'manual' ? 'tab-active' : 'tab-inactive'"
+                    @click="tab = 'manual'"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
+                    </svg>
+                    Carga Manual (JSON)
+                </button>
+                <button
+                    class="tab-btn"
+                    :class="tab === 'individual' ? 'tab-active' : 'tab-inactive'"
+                    @click="tab = 'individual'"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+                    </svg>
+                    Asignar individual
+                </button>
+            </template>
         </div>
 
         <!-- Panel Asignar individual -->
@@ -450,6 +466,13 @@ const toast = useToast()
 // ── Tabs ──────────────────────────────────────────────────────────────────────
 
 const tab = ref<'csv' | 'manual' | 'individual'>('csv')
+// Camino feliz: CSV es el método principal; JSON/individual quedan bajo
+// "Otras formas de cargar". Al colapsarlas, se vuelve al método CSV.
+const showOtherMethods = ref(false)
+function toggleOtherMethods(): void {
+    showOtherMethods.value = !showOtherMethods.value
+    if (!showOtherMethods.value && tab.value !== 'csv') tab.value = 'csv'
+}
 
 // ── Contadores del proceso (tira de estado) ──────────────────────────────────
 interface Overview { pendingEvaluation: number; notFinished: number; withScore: number; released: number; pendingRelease: number }
