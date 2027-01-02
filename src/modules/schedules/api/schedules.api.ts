@@ -5,6 +5,11 @@ export default {
     name: 'SCHEDULES_API',
     api: {
         mySchedule: apiUrl('/schedules/my-schedule'),
+        // Consulta de horarios liberados (solo lectura, todos los docentes)
+        view: {
+            periods: apiUrl('/schedules/view/periods'),
+            list: (collegeAcademicPeriodId: string | number) => apiUrl(`/schedules/view?college_academic_period_id=${collegeAcademicPeriodId}`),
+        },
         academic: {
             byConfig:        (configId: string | number) => apiUrl(`/schedules/academic/${configId}`),
             complementaryBlocks: apiUrl('/schedules/academic/complementary-blocks'),

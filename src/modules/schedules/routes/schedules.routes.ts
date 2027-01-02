@@ -17,4 +17,10 @@ export default [
         component: () => import('@/modules/schedules/pages/GroupPreferredPlacesPage.vue'),
         meta: { title: 'Aulas Preferidas por Grupo' },
     },
+    {
+        path: 'schedules/view',
+        name: 'schedules.view',
+        component: () => import('@/modules/schedules/pages/ScheduleViewPage.vue'),
+        meta: { title: 'Ver Horarios' },
+    },
 ]
