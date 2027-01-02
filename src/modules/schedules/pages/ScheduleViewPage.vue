@@ -12,9 +12,10 @@
             <div>
                 <label for="sv-period" class="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1">Periodo</label>
                 <select id="sv-period" v-model="periodId" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" @change="loadSchedules">
-                    <option v-if="!periods.length" :value="null">— Sin periodos con horario liberado —</option>
-                    <option v-for="p in periods" :key="p.id" :value="p.id">{{ p.name }}{{ p.is_active ? ' (activo)' : '' }}</option>
+                    <option v-if="!visiblePeriods.length" :value="null">— Sin periodos con horario liberado —</option>
+                    <option v-for="p in visiblePeriods" :key="p.id" :value="p.id">{{ p.name }}{{ p.is_active ? ' (activo)' : '' }}</option>
                 </select>
+                <ArchivedPeriodsToggle v-model="showArchivedPeriods" class="mt-2" />
             </div>
             <div>
                 <label for="sv-campus" class="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1">Campus</label>
@@ -91,9 +92,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { api } from '@/shared/services/api'
 import { API } from '@/shared/api'
+import ArchivedPeriodsToggle from '@/app/components/ui/form/ArchivedPeriodsToggle.vue'
 
 interface Period { id: number; name: string; status: string; is_active: boolean }
 interface Block {
@@ -109,6 +111,19 @@ const periods  = ref<Period[]>([])
 const periodId = ref<number | null>(null)
 const rows     = ref<Block[]>([])
 const loading  = ref(false)
+
+// Estándar: los periodos archivados se ocultan por default; el checkbox los muestra.
+const showArchivedPeriods = ref(false)
+const visiblePeriods = computed(() =>
+    showArchivedPeriods.value ? periods.value : periods.value.filter(p => p.status !== 'archived'),
+)
+// Si al ocultar archivados el periodo elegido quedó fuera, re-selecciona uno visible.
+watch(showArchivedPeriods, () => {
+    if (!visiblePeriods.value.some(p => p.id === periodId.value)) {
+        periodId.value = (visiblePeriods.value.find(p => p.is_active) ?? visiblePeriods.value[0])?.id ?? null
+        loadSchedules()
+    }
+})
 
 const f = reactive({ campus: '', modality: '', career: '', teacher: '' })
 
@@ -128,8 +143,9 @@ async function loadPeriods(): Promise<void> {
     try {
         const { data } = await api.get(API.SCHEDULES_API.view.periods)
         periods.value = data.items ?? []
-        // Preselecciona el periodo ACTIVO; si no hay, el más reciente (primero).
-        periodId.value = (periods.value.find(p => p.is_active) ?? periods.value[0])?.id ?? null
+        // Preselecciona el periodo ACTIVO; si no hay, el más reciente VISIBLE
+        // (sin archivados, que están ocultos por default).
+        periodId.value = (visiblePeriods.value.find(p => p.is_active) ?? visiblePeriods.value[0])?.id ?? null
     } catch { periods.value = []; periodId.value = null }
 }
 
