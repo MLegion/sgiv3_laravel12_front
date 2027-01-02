@@ -13,15 +13,7 @@
         </div>
 
         <div class="bg-white rounded-lg shadow px-4 py-3 flex items-center gap-3">
-            <label class="inline-flex items-center gap-2 cursor-pointer">
-                <input
-                    type="checkbox"
-                    class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                    v-model="showArchived"
-                    @change="onToggleArchived"
-                />
-                <span class="text-sm text-slate-700">Incluir periodos archivados</span>
-            </label>
+            <ArchivedPeriodsToggle v-model="showArchived" @update:model-value="onToggleArchived" />
             <span class="text-xs text-slate-400">
                 (ocultos por defecto para facilitar la búsqueda)
             </span>
@@ -76,6 +68,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { PlusIcon } from '@heroicons/vue/24/outline'
+import ArchivedPeriodsToggle from '@/app/components/ui/form/ArchivedPeriodsToggle.vue'
 import DataTable from '@/app/components/ui/datatable/DataTable.vue'
 import { useDataTableFetch } from '@/app/components/ui/datatable/useDataTableFetch'
 import type { DataTableColumn } from '@/app/components/ui/datatable/types'

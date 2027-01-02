@@ -19,14 +19,7 @@
                     placeholder="SELECCIONE UN PERIODO"
                     :exclude-statuses="showArchivedPeriods ? [] : ['archived']"
                 />
-                <label class="mt-2 inline-flex items-center gap-2 text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
-                    <input
-                        type="checkbox"
-                        v-model="showArchivedPeriods"
-                        class="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                    />
-                    Mostrar periodos archivados
-                </label>
+                <ArchivedPeriodsToggle v-model="showArchivedPeriods" class="mt-2" />
             </div>
             <div>
                 <label for="gpp-campus" class="block text-[10px] font-black text-slate-400 uppercase mb-1.5 tracking-wider">Campus</label>
@@ -178,6 +171,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, reactive } from 'vue'
+import ArchivedPeriodsToggle from '@/app/components/ui/form/ArchivedPeriodsToggle.vue'
 import { useConfirm } from '@/app/composables/useConfirm'
 import { api } from '@/shared/services/api'
 import { API } from '@/shared/api'
